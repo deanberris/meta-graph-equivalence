@@ -412,7 +412,7 @@ and files it produced.
     - New direction: #56.
 33. **A region IR with two compilers, and BERT overlaid on it.**
     (2026-12-11)
-    - Direction: the target IR has copy, compute, transform and loop, no
+    - Direction: explore a generic IR with copy, compute, transform and loop, no
       branches, reorderable groups at one dependency level, one-for-one
       respelling between compilers, a first-mismatch report; regions are
       an entry node and an exit node; overlay BERT with a built-in MATMUL
@@ -435,3 +435,10 @@ and files it produced.
       instructions can exhaust the search ("tie"); commutative nodes wider
       than 64 operands use an unproved numpy sort.
     - New direction: #59.
+34. **Describe the instruction set generically, for exploration only.**
+    (2026-12-11)
+    - Reworded `docs/region-ir.md`, `bench/bert_regions.py`, entry 33 and
+      issues #58, #59 and PR #60 so the IR is presented as a generic
+      region-structured instruction set, not a model of a specific one.
+    - No change to code behaviour or results. Earlier commit messages
+      keep their wording; history is not rewritten.

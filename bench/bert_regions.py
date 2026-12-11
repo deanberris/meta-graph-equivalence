@@ -1,7 +1,7 @@
 """BERT laid over the region IR of `regions.py` (#58), as two compilers
 might emit it, and compared through the meta-graph.
 
-Liberties taken (the real ISA is not modelled):
+Liberties taken (the instruction set is generic, for exploration):
 
 * `compute matmul` is a built-in matrix product; its optional field means
   "transpose the second operand", so `Q Kᵀ` is one instruction. Compiler B
