@@ -6,7 +6,9 @@ For each workload this records:
 - the decision for an isomorphic copy and for a non-isomorphic perturbation of G;
 - the time and step counts.
 
-Every decision is checked against networkx (VF2++), an independent reference.
+Isomorphic pairs are permuted copies, so their answer is known. Every other
+decision is checked against an independent reference: a closed-walk
+invariant that certifies non-isomorphism, falling back to networkx VF2++.
 CFI pairs are checked against their known answers instead. The decision is
 used only when a witness was found. Otherwise the graph is reported as
 outside the IR_kmax class this run can certify, and no reference is
@@ -151,8 +153,28 @@ def workload(name: str, n: int, rng: random.Random) -> tuple[nx.Graph, nx.Graph,
     return g, permuted(g, rng), permuted(swapped(g, rng), rng)
 
 
+def walk_invariant(gr: nx.Graph) -> list:
+    """An isomorphism invariant: the multiset, over nodes, of (label, number of
+    closed walks of length 2..7 through the node)."""
+    order = list(gr.nodes)
+    a = nx.to_numpy_array(gr, nodelist=order, dtype=np.float64)
+    cols = []
+    p = a.copy()
+    for _ in range(2, 8):
+        p = p @ a
+        cols.append(np.rint(np.diag(p)).astype(np.int64))
+    labs = [str(gr.nodes[v].get("label", 0)) for v in order]
+    return sorted(zip(labs, *[c.tolist() for c in cols]))
+
+
 def reference(g: nx.Graph, h: nx.Graph) -> bool:
-    """networkx VF2++ (Jüttner–Madarasi 2018) on the node labels."""
+    """Independent reference: different walk invariants certify
+    non-isomorphism; otherwise networkx VF2++ (Jüttner–Madarasi 2018) on the
+    node labels decides."""
+    if len(g) != len(h) or g.number_of_edges() != h.number_of_edges():
+        return False
+    if walk_invariant(g) != walk_invariant(h):
+        return False
     def lab(gr):
         gr = gr.copy()
         nx.set_node_attributes(gr, {v: str(gr.nodes[v].get("label", 0)) for v in gr}, "lab")
@@ -204,7 +226,8 @@ def main() -> None:
                 for kind, h in (("iso", hi), ("perturbed", hn)):
                     # CFI pairs have known answers: a permuted copy is isomorphic,
                     # and the twisted graph is not (Cai–Fürer–Immerman 1992).
-                    truth = (kind == "iso") if name == "cfi" else None
+                    # A permuted copy is isomorphic by construction.
+                    truth = True if kind == "iso" else (False if name == "cfi" else None)
                     ref = None
                     for method in args.methods.split(","):
                         r = run_case(g, h, args.kmax, len(g) <= args.check_max,
