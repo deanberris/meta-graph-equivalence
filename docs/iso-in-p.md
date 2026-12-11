@@ -193,7 +193,7 @@ branching or higher dimension, is necessary.
 ## Where this leaves the approach
 
 * **Upper bound, proved:** the meta-graph fixpoint decides isomorphism in
-  polynomial time on rooted trees, and on the class `IR_k` for every fixed
+  polynomial time on rooted trees and rooted forests, and on the class `IR_k` for every fixed
   `k` (`iso_iff_exists_tuple`, with `n^k` refinements). Each branching step
   is sound and complete.
 * **Lower bound for the method, proved:** IR-depth ≥ `log_n |Aut(G)|`
@@ -213,8 +213,10 @@ Tracked as GitHub issues with the `direction` label.
 1. **Unrooted trees.** Every tree has a centre of 1 or 2 nodes, and
    isomorphisms preserve centres. Try the `≤ 4` centre pairs as roots, giving
    unrooted tree isomorphism with only `O(1)` branching (#12).
-2. **Forests.** `CB` plus a `CB`-respecting bijection between the roots.
-   Within each class this is a counting condition, so no search is needed (#13).
+2. **Forests.** Done in `MetaGraph/Forests.lean`. `forest_iso_iff_roots`:
+   out-forests are isomorphic iff some bijection between their roots pairs
+   only `CB`-related roots. The proof adds a super-root (`addRoot`) and
+   applies the tree theorem.
 3. **k-dimensional meta-graph.** Define it, prove soundness (iso ⇒ k-CB) and
    show that the k = 1 case agrees with `CountingBisimilar`. This gives the
    formal framework for the table above (#14).
