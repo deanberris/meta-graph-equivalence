@@ -113,13 +113,20 @@ The total is `O(n^k)` refinements, each of at most `|V|·|W|` rounds
   - the hashing colour refinement in `bench/` implements those rounds. It
     compares multisets through 64-bit hashes, so a collision could merge
     classes. A coarser colouring is *not* automatically safe: it can pair a
-    node of `G` with a node of `H` that are not counting bisimilar. #8
-    addresses this with a verified check of the kernel's output;
+    node of `G` with a node of `H` that are not counting bisimilar. Such a
+    merge is now caught by a verified check of the kernel's output (#8,
+    below);
   - the overall running times.
 - *Proved since* (#18, `MetaGraph/ColourRefinement.lean`): the equivalence
   between multisets and bijections (`matching_iff_counts`). So colour
   refinement, as the code runs it, agrees with `cbStep` round by round, and
   its stopping rule is correct (`countingBisimilar_iff_crRel_of_card`).
+- *Proved since* (#8, `MetaGraph/KernelSpec.lean`): a colouring accepted by
+  the Pia checker `check_equitable` is a counting bisimulation
+  (`isCountingBisim_of_cert`; the Pia `ensures` clauses are transcribed into
+  `EquitableCert` by hand), and hashed rounds never split counting
+  bisimilar nodes (`countingBisimilar_le_of_rounds`, `hash_rounds_step`).
+  That the kernel's code has the hashed-round shape is open (#33).
 - *Tested*:
   - `bench/ir.py` agrees with brute-force isomorphism on 600 small labelled
     digraph pairs (`bench/test_ir.py`);
@@ -500,8 +507,10 @@ Tracked as GitHub issues with the `direction` label.
    graphs leave every fixed `IR_k` (#19).
 5. **End-to-end correctness of `IR_k`.** That colour refinement computes
    counting bisimilarity is now proved (#18,
-   `MetaGraph/ColourRefinement.lean`). What remains is the kernels' own
-   correctness (#8) and the polynomial cost bound in Pia (#21).
+   `MetaGraph/ColourRefinement.lean`). Its results are now checked
+   by a proved Pia kernel (#8, `MetaGraph/KernelSpec.lean`). What remains
+   is the refinement kernel's own spec (#33) and the polynomial cost bound
+   in Pia (#21).
 6. **A larger proved class.** Done in `MetaGraph/Hanging.lean` (#20): pinned
    cores with hanging out-trees. Next is the undirected version, which needs
    orientation away from the core (#22).

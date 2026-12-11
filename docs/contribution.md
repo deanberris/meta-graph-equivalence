@@ -123,9 +123,9 @@ of this example is not done yet.
 ### 3. Verified kernels, each tied to a theorem (proved and measured)
 
 The kernels in `bench/pia/Bisim.pia` are proved by `piac --verify` to be
-memory safe and free of overflow on every input. There are 477 goals, none
-failed. They cover refinement to the fixpoint, the hanging check and the
-layered check (`layered_side`). Each Python procedure in `bench/ir.py`
+memory safe and free of overflow on every input. There are 691 goals, none
+failed. They cover refinement to the fixpoint, the hanging check, the
+layered check (`layered_side`) and the result checker (`check_equitable`). Each Python procedure in `bench/ir.py`
 names the Lean theorem it implements:
 
 | procedure | theorem |
@@ -142,8 +142,24 @@ n ≤ 1600 with 0 disagreements. `decide_rooted` decides random trees with
 
 That the stable colouring of colour refinement *is* counting bisimilarity
 is now proved (#18). It is `countingBisimilar_iff_crRel_of_card`, and it
-covers the kernel's own stopping rule. The kernels' functional correctness
-is still open (#8).
+covers the kernel's own stopping rule.
+
+The refinement kernel compares 64-bit hashes, so it is not proved correct.
+Its *results* are now checked instead (#8, `MetaGraph/KernelSpec.lean`):
+
+- **No wrong merges, checked.** The Pia kernel `check_equitable` is proved
+  to accept a certificate only when its postconditions hold, and
+  `isCountingBisim_of_cert` shows those postconditions make "same colour" a
+  counting bisimulation that respects the labels. The check is linear and
+  takes 3.5 ms on 600,000 edge slots.
+- **No wrong splits, proved for any hash of the right shape.**
+  `countingBisimilar_le_of_rounds` and `hash_rounds_step`: rounds whose
+  colour is a function of the old colour and a commutative sum of hashed
+  successor colours never separate counting bisimilar nodes, whatever the
+  collisions. That the Pia code has this shape is #33.
+
+The step from the Pia `ensures` clauses to the Lean structure
+`EquitableCert` is a manual transcription, field for field.
 
 ## Not new, and not claimed
 
@@ -165,9 +181,9 @@ is still open (#8).
 
 ## What would strengthen the claim
 
-- #18 (refinement computes counting bisimilarity) and #8 (kernel
-  correctness). Together they would give an end-to-end verified decision
-  procedure for trees.
+- #33: the Pia spec of the refinement kernel's rounds. With #18 (done) and
+  the result checker of #8 (done), it would give an end-to-end verified
+  decision procedure for trees.
 - The directed counterexample of section 2, formalised. It shows that
   `identified_of_layeredAfter` needs symmetry.
 - Twin components (#28) and incremental refinement (#25).

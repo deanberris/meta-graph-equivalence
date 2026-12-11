@@ -174,3 +174,19 @@ and files it produced.
         relation, a matching of successors exists iff the successors meet
         every class equally often.
     → `MetaGraph/ColourRefinement.lean`.
+    - #8: the refinement kernel hashes signatures, so it cannot be proved
+      exact. Split the question in two:
+      - *No wrong merges*, checked at run time. New Pia kernel
+        `check_equitable` (all 691 goals of `Bisim.pia` prove): it accepts
+        an untrusted certificate (edge owners, a matching of each node's
+        edges onto its block representative's, and its inverse) only if
+        its ∀-postconditions hold. `isCountingBisim_of_cert`: those
+        postconditions make "same colour" a counting bisimulation.
+      - *No wrong splits*, proved for any hash: `crRel_le_of_rounds`,
+        `countingBisimilar_le_of_rounds`, `hash_rounds_step`. That the Pia
+        code has this shape is left to #33.
+      - `ir.certified`, `ir.CERTIFY`; `bench/test_certify.py`: 600 stable
+        colourings accepted; 1186 perturbed ones, accepted exactly when
+        brute force finds them equitable. 3.5 ms for the check at
+        n = 200,000.
+    → `MetaGraph/KernelSpec.lean`, `bench/pia/Bisim.pia`, `bench/ir.py`.
