@@ -29,3 +29,8 @@ and files it produced.
    iteration, and keep the prompting direction in the Git history (see
    `CLAUDE.md`).
    → `bench/`, `docs/benchmark.md` (PR #2).
+7. **Use Pia (pia-lang.dev) for the algorithms.**
+   → `bench/pia/Bisim.pia` (proved kernels), `bench/pia_bisim.py` (PR #2).
+8. **Use the latest Pia compiler and REPL builds, not the 0.1.0 release.**
+   → built with `piac 0.1.0+1143.2a71facb34a3`; findings in
+   `docs/benchmark.md` and `bench/results/` (PR #2).
