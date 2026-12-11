@@ -46,6 +46,19 @@ interface C @abi(c) = sig
     -> (col : inout mutable [u32]) -> (queue : inout mutable [u64])
     -> (seen : inout mutable [bool]) -> (stats : inout mutable [u64]) -> u32
   let cut : (n1 : u32) -> (n2 : u32) -> (cur : inout mutable [bool]) -> (col : [u32]) -> u64
+  let components_sparse : (n1 : u32) -> (n2 : u32) -> (roff : [u32]) -> (radj : [u32])
+    -> (coff : [u32]) -> (cadj : [u32]) -> (col : inout mutable [u32])
+    -> (queue : inout mutable [u64]) -> (seen : inout mutable [bool])
+    -> (stats : inout mutable [u64]) -> u32
+  let cut_sparse : (n1 : u32) -> (off : [u32]) -> (adj : [u32]) -> (col : [u32])
+    -> (noff : inout mutable [u32]) -> (nadj : inout mutable [u32]) -> u64
+  let project_sparse : (n1 : u32) -> (k2 : u32) -> (off : [u32]) -> (adj : [u32])
+    -> (bg : [u32]) -> (bh : [u32]) -> (abs : inout mutable [bool]) -> u64
+  let prune_sparse : (n1 : u32) -> (k2 : u32) -> (off : [u32]) -> (adj : [u32])
+    -> (bg : [u32]) -> (bh : [u32]) -> (abs : [bool])
+    -> (noff : inout mutable [u32]) -> (nadj : inout mutable [u32]) -> u64
+  let scatter : (n1 : u32) -> (n2 : u32) -> (off : [u32]) -> (adj : [u32])
+    -> (alive : inout mutable [bool]) -> u64
 end
 
 (** The cell of pair `(a, b)` in a dense `n1 * n2` relation. *)
@@ -568,5 +581,190 @@ let cut (n1 : u32) (n2 : u32) (cur : inout mutable [bool]) (col : [u32]) : u64
         if a < len col && y < len col then cur.[i] <- col.[a] = col.[y] else cur.[i] <- false)
       else ()
     done
+  done;
+  w
+
+
+(* Sparse candidate lists (issue #3). The candidates are a CSR list by G
+   node: `(a, b)` is a candidate when `b` is in `adj.[off.[a] .. off.[a + 1]]`.
+   The kernels below cost O(n1 + candidates) instead of O(n1 * n2). *)
+
+(** `components` on a sparse candidate list: `roff`/`radj` hold the rows (G
+    to H), and `coff`/`cadj` the columns (H to G, the transpose). *)
+let components_sparse (n1 : u32) (n2 : u32) (roff : [u32]) (radj : [u32])
+    (coff : [u32]) (cadj : [u32]) (col : inout mutable [u32])
+    (queue : inout mutable [u64]) (seen : inout mutable [bool])
+    (stats : inout mutable [u64]) : u32
+= let w : mutable u64 = 0 in
+  let next : mutable u32 = 0 in
+  let g1 : u64 = n1 in
+  for i in 0 .. len seen do seen.[i] <- false done;
+  for s in 0 .. len seen do
+    w <- w +| 1;
+    if seen.[s] = false && 0 < len queue then (
+      seen.[s] <- true;
+      if s < len col then col.[s] <- next else ();
+      queue.[0] <- s;
+      let head : mutable u64 = 0 in
+      let tail : mutable u64 = 1 in
+      while head < tail
+        invariant tail <= len queue
+        decreases len queue - head
+      do
+        let x = queue.[head] in
+        head <- head + 1;
+        if x < g1 then (
+          if x + 1 < len roff then (
+            let lo = roff.[x] in
+            let hi = roff.[x + 1] in
+            if hi <= len radj then
+              for k in lo .. hi
+                invariant tail <= len queue
+              do
+                w <- w +| 1;
+                let b = radj.[k] in
+                let y : u64 = g1 + b in
+                if b < n2 && y < len seen && seen.[y] = false && tail < len queue then (
+                  seen.[y] <- true;
+                  if y < len col then col.[y] <- next else ();
+                  queue.[tail] <- y;
+                  tail <- tail + 1)
+                else ()
+              done
+            else ())
+          else ())
+        else (
+          let d : u64 = x - g1 in
+          if d < len coff && d + 1 < len coff then (
+            let lo = coff.[d] in
+            let hi = coff.[d + 1] in
+            if hi <= len cadj then
+              for k in lo .. hi
+                invariant tail <= len queue
+              do
+                w <- w +| 1;
+                let a = cadj.[k] in
+                let y : u64 = a in
+                if a < n1 && y < len seen && seen.[y] = false && tail < len queue then (
+                  seen.[y] <- true;
+                  if y < len col then col.[y] <- next else ();
+                  queue.[tail] <- y;
+                  tail <- tail + 1)
+                else ()
+              done
+            else ())
+          else ())
+      done;
+      if next < max u32 then next <- next + 1 else ())
+    else ()
+  done;
+  if 0 < len stats then stats.[0] <- w else ();
+  next
+
+(** `cut` on a sparse list: write the candidates whose ends share a block of
+    `col` (`a` and `n1 + b`) to `noff`/`nadj`. *)
+let cut_sparse (n1 : u32) (off : [u32]) (adj : [u32]) (col : [u32])
+    (noff : inout mutable [u32]) (nadj : inout mutable [u32]) : u64
+= let w : mutable u64 = 0 in
+  let t : mutable u32 = 0 in
+  let g1 : u64 = n1 in
+  if 0 < len noff then noff.[0] <- 0 else ();
+  for a in 0 .. n1 do
+    w <- w +| 1;
+    if a + 1 < len off then (
+      let lo = off.[a] in
+      let hi = off.[a + 1] in
+      if hi <= len adj then
+        for k in lo .. hi do
+          w <- w +| 1;
+          let b = adj.[k] in
+          let y : u64 = g1 + b in
+          if a < len col && y < len col && col.[a] = col.[y] && t < len nadj && t < max u32 then (
+            nadj.[t] <- b;
+            t <- t + 1)
+          else ()
+        done
+      else ())
+    else ();
+    if a + 1 < len noff then noff.[a + 1] <- t else ()
+  done;
+  w
+
+(** `project` on a sparse list. Clearing `abs` costs its size, the number of
+    block pairs. *)
+let project_sparse (n1 : u32) (k2 : u32) (off : [u32]) (adj : [u32]) (bg : [u32])
+    (bh : [u32]) (abs : inout mutable [bool]) : u64
+= let w : mutable u64 = 0 in
+  for i in 0 .. len abs do
+    w <- w +| 1;
+    abs.[i] <- false
+  done;
+  for a in 0 .. n1 do
+    w <- w +| 1;
+    if a + 1 < len off && a < len bg then (
+      let lo = off.[a] in
+      let hi = off.[a + 1] in
+      if hi <= len adj then
+        for k in lo .. hi do
+          w <- w +| 1;
+          let b = adj.[k] in
+          if b < len bh then (
+            let j = ix bg.[a] bh.[b] k2 in
+            if j < len abs then abs.[j] <- true else ())
+          else ()
+        done
+      else ())
+    else ()
+  done;
+  w
+
+(** `prune` on a sparse list: keep the candidates whose block pair survived. *)
+let prune_sparse (n1 : u32) (k2 : u32) (off : [u32]) (adj : [u32]) (bg : [u32])
+    (bh : [u32]) (abs : [bool]) (noff : inout mutable [u32]) (nadj : inout mutable [u32]) : u64
+= let w : mutable u64 = 0 in
+  let t : mutable u32 = 0 in
+  if 0 < len noff then noff.[0] <- 0 else ();
+  for a in 0 .. n1 do
+    w <- w +| 1;
+    if a + 1 < len off && a < len bg then (
+      let lo = off.[a] in
+      let hi = off.[a + 1] in
+      if hi <= len adj then
+        for k in lo .. hi do
+          w <- w +| 1;
+          let b = adj.[k] in
+          if b < len bh then (
+            let j = ix bg.[a] bh.[b] k2 in
+            if j < len abs && abs.[j] && t < len nadj && t < max u32 then (
+              nadj.[t] <- b;
+              t <- t + 1)
+            else ())
+          else ()
+        done
+      else ())
+    else ();
+    if a + 1 < len noff then noff.[a + 1] <- t else ()
+  done;
+  w
+
+(** Set the cells of the candidates in a dense relation (assumed cleared), for
+    the final counter run. *)
+let scatter (n1 : u32) (n2 : u32) (off : [u32]) (adj : [u32])
+    (alive : inout mutable [bool]) : u64
+= let w : mutable u64 = 0 in
+  for a in 0 .. n1 do
+    w <- w +| 1;
+    if a + 1 < len off then (
+      let lo = off.[a] in
+      let hi = off.[a + 1] in
+      if hi <= len adj then
+        for k in lo .. hi do
+          w <- w +| 1;
+          let b = adj.[k] in
+          let i = ix a b n2 in
+          if b < n2 && i < len alive then alive.[i] <- true else ()
+        done
+      else ())
+    else ()
   done;
   w
