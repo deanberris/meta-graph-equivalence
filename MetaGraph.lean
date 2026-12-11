@@ -29,3 +29,4 @@ import MetaGraph.Shape
 import MetaGraph.ShapeEquiv
 import MetaGraph.Twins
 import MetaGraph.LocalCanon
+import MetaGraph.RoundSpec

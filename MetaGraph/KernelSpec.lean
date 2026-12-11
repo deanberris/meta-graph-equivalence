@@ -31,9 +31,10 @@ counting bisimilarity (`countingBisimilar_le_of_rounds`).
 `hash_rounds_step` shows that a colouring which is any function of
 (own colour, sum of `h` over the successors' colours) in a commutative monoid
 meets the step condition: that is the shape of `refine_counting`'s signature
-(wrapping `u64` addition is a commutative monoid). That the kernel's code
-*is* such a function, and that its renumbering is a function of the signature,
-is not yet proved in Pia (issue #33).
+(wrapping `u64` addition is a commutative monoid). That a round of the kernel's
+code *is* such a function, and that its renumbering is a function of the
+signature, is checked by the proved Pia kernel `check_round`; see
+`MetaGraph/RoundSpec.lean` (issue #33).
 -/
 
 namespace MetaGraph

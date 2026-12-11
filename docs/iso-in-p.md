@@ -126,7 +126,11 @@ The total is `O(n^k)` refinements, each of at most `|V|·|W|` rounds
   (`isCountingBisim_of_cert`; the Pia `ensures` clauses are transcribed into
   `EquitableCert` by hand), and hashed rounds never split counting
   bisimilar nodes (`countingBisimilar_le_of_rounds`, `hash_rounds_step`).
-  That the kernel's code has the hashed-round shape is open (#33).
+  A round of the Pia kernels that the proved checker `check_round` accepts
+  has the hashed-round shape, so checked runs never split counting bisimilar
+  nodes and, with `check_equitable`, return exactly counting bisimilarity
+  (`no_wrong_splits`, `blocks_exact` in `MetaGraph/RoundSpec.lean`, #33; the
+  Pia `ensures` clauses are again transcribed by hand).
 - *Tested*:
   - `bench/ir.py` agrees with brute-force isomorphism on 600 small labelled
     digraph pairs (`bench/test_ir.py`);
@@ -508,8 +512,10 @@ Tracked as GitHub issues with the `direction` label.
 5. **End-to-end correctness of `IR_k`.** That colour refinement computes
    counting bisimilarity is now proved (#18,
    `MetaGraph/ColourRefinement.lean`). Its results are now checked
-   by a proved Pia kernel (#8, `MetaGraph/KernelSpec.lean`). What remains
-   is the refinement kernel's own spec (#33) and the polynomial cost bound
+   by a proved Pia kernel (#8, `MetaGraph/KernelSpec.lean`). Its rounds are checked too
+   (#33, `MetaGraph/RoundSpec.lean`): a run accepted by `check_round` and
+   `check_equitable` returns exactly counting bisimilarity. What remains is
+   a direct spec of the one-call kernel (#56) and the polynomial cost bound
    in Pia (#21).
 6. **A larger proved class.** Done in `MetaGraph/Hanging.lean` (#20): pinned
    cores with hanging out-trees. Next is the undirected version, which needs

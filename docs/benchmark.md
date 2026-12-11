@@ -24,7 +24,7 @@ All three decide the greatest bisimulation inside a candidate relation `E`.
     `Bisimilar E'` loses nothing. That theorem uses no axioms;
     `bisimilar_iff_prune_labels` uses `propext` and `Quot.sound`.
 - **Proved in Pia.** Every kernel in `bench/pia/Bisim.pia` passes
-  `piac --verify`, with 1153 goals proved and none failed (the count includes
+  `piac --verify`, with 1261 goals proved and none failed (the count includes
   the `IR_k`, hanging-class and layered-class kernels, and the result checker
   `check_equitable`, and the one-pass DAG kernel `rank_colours`, whose
   cost bound of `3n + m` loop iterations is also proved, and the
@@ -303,8 +303,10 @@ How sparse `eaware`'s time ratio changes with n (250 → 500 → 1000 → 2000):
     (`bench/test_certify.py`).
 - **One machine, single-threaded, n ≤ 2000, synthetic workloads.** Real graph
   pairs: #6. Paige–Tarjan and counting refinement: #7. Proving the kernels
-  correct, not just memory safe: #8 (checked results) and #33 (the kernel
-  itself).
+  correct, not just memory safe: #8 (checked results), #33 (checked rounds: the certified run
+  of `bench/test_rounds.py` takes 0.31 to 0.44 s where the one-call kernel
+  takes 0.04 s, most of it the numpy sort that makes the witness) and #56
+  (the one-call kernel itself).
 
 ## Possible next steps
 
