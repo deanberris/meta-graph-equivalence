@@ -1,7 +1,7 @@
 # What this project contributes, and what it does not
 
 This page states what is new here, against the literature as we found it on
-2026-12-11. Each claim is labelled as **proved** (in Lean, in this
+2026-12-11 (reference check: [related-work.md](related-work.md)). Each claim is labelled as **proved** (in Lean, in this
 repository), **measured** (in `bench/`), **cited** (from the literature) or
 **not claimed**.
 

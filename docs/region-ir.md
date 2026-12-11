@@ -112,6 +112,15 @@ and the search gave up. The new pass `rank_users_ported` includes the
 operand position at ordered users, and with it these cases also take one
 key pass and no search.
 
+## Published relatives
+
+Comparing two compilers' output through a shared, normalised value graph
+is established in translation validation (Tristan, Govereau and Morrisett,
+PLDI 2011), regions with loop variables are those of the RVSDG, and
+published tools check ML compute graphs for semantic equivalence at scale.
+This experiment is a structural check only. See
+[related-work.md](related-work.md).
+
 ## Limits seen
 
 - Two identical instructions with the same sources in one region are

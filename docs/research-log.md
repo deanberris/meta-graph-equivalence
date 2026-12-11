@@ -442,3 +442,18 @@ and files it produced.
       region-structured instruction set, not a model of a specific one.
     - No change to code behaviour or results. Earlier commit messages
       keep their wording; history is not rewritten.
+35. **Strengthen the findings: a reference check on related published
+    work.** (2026-12-11)
+    - Checked the citations by web search and recorded a status for each
+      (confirmed, secondary, details unread, not checked).
+    → `docs/related-work.md`.
+    - Corrections: title and authors of the LMCS coalgebraic refinement
+      paper; Neuen–Schweitzer is STOC 2018; credit for the colour
+      refinement bound.
+    - Closest prior work found: generic coalgebraic partition refinement
+      (the `Shape` idea is not new), certificates by distinguishing
+      formulas, value-graph translation validation for LLVM, the RVSDG
+      for regions, and semantic equivalence checkers for ML graphs.
+    - Two primary sources could not be opened from the session; nine
+      entries remain unchecked.
+    - New direction: #62.

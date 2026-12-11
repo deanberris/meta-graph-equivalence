@@ -153,7 +153,7 @@ Any family with super-polynomially many automorphisms leaves every fixed
   their depth is `Ω(n / log n)`.
 
 This is a lower bound for *this method*, not for graph isomorphism.
-Neuen–Schweitzer (2017) prove a stronger statement: an exponential lower
+Neuen–Schweitzer (arXiv 2017, STOC 2018) prove a stronger statement: an exponential lower
 bound for every individualisation–refinement algorithm, even with
 automorphism pruning.
 

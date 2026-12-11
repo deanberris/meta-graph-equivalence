@@ -141,8 +141,9 @@ ending.
   isomorphism of normal forms to root equivalence for every regular
   shape; verified kernels with cost bounds.
 - Not new: the coalgebraic view, hash-consing, value numbering and
-  individualisation–refinement are all in the literature. The citations in
-  this note are from memory and were not checked against the sources.
+  individualisation–refinement are all in the literature. The citations
+  were checked on 2026-12-11; `related-work.md` gives the status of each
+  and the published work closest to these claims.
 - Not claimed: any new polynomial class for graph isomorphism, or a
   characterisation of the polynomial cases.
 
