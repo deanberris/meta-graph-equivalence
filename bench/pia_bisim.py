@@ -74,6 +74,8 @@ def lib():
         sig("renumber", ["s", "s", "s", "s", "s", "s"], ctypes.c_uint32)
         sig("project", ["u", "u", "u", "s", "s", "s", "s"], ctypes.c_uint64)
         sig("prune", ["u", "u", "u", "s", "s", "s", "s"], ctypes.c_uint64)
+        sig("components", ["u", "u", "s", "s", "s", "s", "s"], ctypes.c_uint32)
+        sig("cut", ["u", "u", "s", "s"], ctypes.c_uint64)
         _lib = L
     return _lib
 
@@ -152,10 +154,14 @@ def solve_modal(m1: Modal, m2: Modal, alive: np.ndarray, work: Work, phase: str)
     return alive
 
 
-def refinement_history(g: CSR, work: Work) -> list[np.ndarray]:
-    blk = np.zeros(g.n, dtype=np.uint32)
+def refinement_history(g: CSR, work: Work, init: np.ndarray | None = None,
+                       nblocks: int | None = None) -> list[np.ndarray]:
+    """Rounds of plain (set-based) colour refinement from ``init`` (default: one
+    block), up to the stable partition, which is the last entry."""
+    blk = np.zeros(g.n, dtype=np.uint32) if init is None else init
     hist = [blk]
-    nblocks = 1 if g.n else 0
+    if nblocks is None:
+        nblocks = (1 if g.n else 0) if init is None else int(init.max()) + 1
     cap = 2 * g.n + 1
     while True:
         stamp = np.zeros(max(nblocks, 1), dtype=np.uint32)
@@ -240,3 +246,67 @@ def solve_pruned(g: CSR, h: CSR, e: np.ndarray, mode: str = "geometric") -> Prun
         sizes.append(int(lib().count_true(*sl(cur))))
     result = solve_concrete(g, h, cur, work)
     return Pruned(levels, sizes, result, work)
+
+
+def sum_csr(g: CSR, h: CSR) -> CSR:
+    """The disjoint union G ⊎ H: H's node b becomes g.n + b."""
+    off = np.concatenate([g.off, (g.off[-1] + h.off[1:]).astype(np.uint32)])
+    adj = np.concatenate([g.adj, (h.adj + g.n).astype(np.uint32)])
+    return CSR(g.n + h.n, off, adj)
+
+
+def e_components(g: CSR, h: CSR, cur: np.ndarray, work: Work) -> tuple[np.ndarray, int]:
+    total = g.n + h.n
+    col = np.zeros(total, dtype=np.uint32)
+    queue = np.zeros(total, dtype=np.uint64)
+    seen = np.zeros(total, dtype=np.bool_)
+    stats = np.zeros(1, dtype=np.uint64)
+    k = lib().components(U32(g.n), U32(h.n), *sl(cur), *sl(col), *sl(queue), *sl(seen), *sl(stats))
+    work.add("ecolour", int(stats[0]))
+    return col, int(k)
+
+
+def dense_ids(x: np.ndarray) -> np.ndarray:
+    return np.unique(x, return_inverse=True)[1].astype(np.uint32).reshape(-1)
+
+
+def solve_eaware(g: CSR, h: CSR, e: np.ndarray, modal: bool = False) -> Pruned:
+    """E-aware pruning (``bisimilar_iff_prune_labels``), iterated to a fixpoint:
+    colour G ⊎ H by the components of the candidates, refine to the stable
+    partition, and keep the candidates whose ends share a block. With ``modal``,
+    one modal level on the final blocks follows (``bisimilar_iff_prune``)."""
+    work = Work()
+    sg = sum_csr(g, h)
+    cur = e.copy()
+    prev = int(lib().count_true(*sl(cur)))
+    sizes: list[int] = []
+    blk = None
+    while True:
+        col, k = e_components(g, h, cur, work)
+        blk = refinement_history(sg, work, col, k)[-1]
+        work.add("project", lib().cut(U32(g.n), U32(h.n), *sl(cur), *sl(blk)))
+        c = int(lib().count_true(*sl(cur)))
+        sizes.append(c)
+        if c == prev:
+            break
+        prev = c
+    rounds = len(sizes)
+    if modal and blk is not None:
+        bg, bh = dense_ids(blk[: g.n]), dense_ids(blk[g.n:])
+        work.add("project", g.n + h.n)
+        m1, m2 = block_modal(g, bg, work), block_modal(h, bh, work)
+        absrel = np.zeros(m1.n * m2.n, dtype=np.bool_)
+        work.add("project", lib().project(U32(g.n), U32(h.n), U32(m2.n), *sl(cur), *sl(bg), *sl(bh), *sl(absrel)))
+        solve_modal(m1, m2, absrel, work, "abstract")
+        work.add("project", lib().prune(U32(g.n), U32(h.n), U32(m2.n), *sl(cur), *sl(bg), *sl(bh), *sl(absrel)))
+        sizes.append(int(lib().count_true(*sl(cur))))
+    result = solve_concrete(g, h, cur, work)
+    return Pruned(list(range(rounds)), sizes, result, work)
+
+
+def solve_mode(g: CSR, h: CSR, e: np.ndarray, mode: str) -> Pruned:
+    if mode == "eaware":
+        return solve_eaware(g, h, e)
+    if mode == "eaware_modal":
+        return solve_eaware(g, h, e, modal=True)
+    return solve_pruned(g, h, e, mode)

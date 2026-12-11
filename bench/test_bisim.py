@@ -62,11 +62,33 @@ def test_pia() -> None:
         G, H = P.CSR.of_lists(g.succ), P.CSR.of_lists(h.succ)
         got = P.solve_concrete(G, H, dense, P.Work())
         assert (got == want).all(), (g, h, e)
-        for mode in ("all", "geometric", "last"):
-            pr = P.solve_pruned(G, H, dense, mode)
+        for mode in ("all", "geometric", "last", "eaware", "eaware_modal"):
+            pr = P.solve_mode(G, H, dense, mode)
             assert (pr.result == want).all(), (mode, g, h, e)
         trials += 1
-    print(f"ok: {trials} random instances, Pia kernels == Python reference (concrete + 3 pruning modes)")
+    print(f"ok: {trials} random instances, Pia kernels == Python reference (concrete + 5 pruning modes)")
+
+    # For a difunctional E (equal labels), one E-aware round is already exact.
+    for _ in range(300):
+        n1, n2 = rng.randint(1, 9), rng.randint(1, 9)
+        g, h = rand_graph(rng, n1, 3), rand_graph(rng, n2, 3)
+        k = rng.randint(1, 3)
+        lg = [rng.randrange(k) for _ in range(n1)]
+        lh = [rng.randrange(k) for _ in range(n2)]
+        e = [{b for b in range(n2) if lg[a] == lh[b]} for a in range(n1)]
+        ref = solve_naive(g, h, e)
+        dense = np.zeros(n1 * n2, dtype=np.bool_)
+        want = np.zeros(n1 * n2, dtype=np.bool_)
+        for a in range(n1):
+            for b in e[a]:
+                dense[a * n2 + b] = True
+            for b in ref[a]:
+                want[a * n2 + b] = True
+        G, H = P.CSR.of_lists(g.succ), P.CSR.of_lists(h.succ)
+        pr = P.solve_eaware(G, H, dense)
+        assert pr.cand_after_level[0] == int(want.sum()), (g, h, e)
+        assert (pr.result == want).all()
+    print("ok: 300 difunctional instances, the first E-aware cut is already the answer")
 
 
 if __name__ == "__main__":

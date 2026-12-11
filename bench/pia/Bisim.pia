@@ -42,6 +42,10 @@ interface C @abi(c) = sig
     -> (bh : [u32]) -> (abs : inout mutable [bool]) -> u64
   let prune : (n1 : u32) -> (n2 : u32) -> (k2 : u32) -> (cur : inout mutable [bool])
     -> (bg : [u32]) -> (bh : [u32]) -> (abs : [bool]) -> u64
+  let components : (n1 : u32) -> (n2 : u32) -> (cur : [bool])
+    -> (col : inout mutable [u32]) -> (queue : inout mutable [u64])
+    -> (seen : inout mutable [bool]) -> (stats : inout mutable [u64]) -> u32
+  let cut : (n1 : u32) -> (n2 : u32) -> (cur : inout mutable [bool]) -> (col : [u32]) -> u64
 end
 
 (** The cell of pair `(a, b)` in a dense `n1 * n2` relation. *)
@@ -477,6 +481,91 @@ let prune (n1 : u32) (n2 : u32) (k2 : u32) (cur : inout mutable [bool]) (bg : [u
       if i < len cur && cur.[i] && a < len bg && b < len bh then (
         let j = ix bg.[a] bh.[b] k2 in
         if j < len abs then cur.[i] <- abs.[j] else cur.[i] <- false)
+      else ()
+    done
+  done;
+  w
+
+
+(** E-aware colouring (`bisimilar_iff_prune_labels`): colour each node of
+    `G ⊎ H` by its connected component in the bipartite graph of `cur`, where
+    G's node `a` is `a` and H's node `b` is `n1 + b`. It uses a breadth-first
+    search with `queue` and `seen` of `n1 + n2` cells. A node with no partner is
+    a component of its own. Returns the number of colours; `stats.[0]` gets
+    the work. *)
+let components (n1 : u32) (n2 : u32) (cur : [bool]) (col : inout mutable [u32])
+    (queue : inout mutable [u64]) (seen : inout mutable [bool])
+    (stats : inout mutable [u64]) : u32
+= let w : mutable u64 = 0 in
+  let next : mutable u32 = 0 in
+  let g1 : u64 = n1 in
+  for i in 0 .. len seen do seen.[i] <- false done;
+  for s in 0 .. len seen do
+    w <- w +| 1;
+    if seen.[s] = false && 0 < len queue then (
+      seen.[s] <- true;
+      if s < len col then col.[s] <- next else ();
+      queue.[0] <- s;
+      let head : mutable u64 = 0 in
+      let tail : mutable u64 = 1 in
+      while head < tail
+        invariant tail <= len queue
+        decreases len queue - head
+      do
+        let x = queue.[head] in
+        head <- head + 1;
+        if x < g1 then (
+          let a : u32 = x in
+          for b in 0 .. n2
+            invariant tail <= len queue
+          do
+            w <- w +| 1;
+            let i = ix a b n2 in
+            let y : u64 = g1 + b in
+            if i < len cur && cur.[i] && y < len seen && seen.[y] = false && tail < len queue then (
+              seen.[y] <- true;
+              if y < len col then col.[y] <- next else ();
+              queue.[tail] <- y;
+              tail <- tail + 1)
+            else ()
+          done)
+        else (
+          let d : u64 = x - g1 in
+          if d < n2 then (
+            let b : u32 = d in
+            for a in 0 .. n1
+              invariant tail <= len queue
+            do
+              w <- w +| 1;
+              let i = ix a b n2 in
+              let y : u64 = a in
+              if i < len cur && cur.[i] && y < len seen && seen.[y] = false && tail < len queue then (
+                seen.[y] <- true;
+                if y < len col then col.[y] <- next else ();
+                queue.[tail] <- y;
+                tail <- tail + 1)
+              else ()
+            done)
+          else ())
+      done;
+      if next < max u32 then next <- next + 1 else ())
+    else ()
+  done;
+  if 0 < len stats then stats.[0] <- w else ();
+  next
+
+(** The E-aware cut: keep a candidate `(a, b)` only if `a` and `n1 + b` are in
+    the same block of the stable partition `col` of `G ⊎ H`. *)
+let cut (n1 : u32) (n2 : u32) (cur : inout mutable [bool]) (col : [u32]) : u64
+= let w : mutable u64 = 0 in
+  let g1 : u64 = n1 in
+  for a in 0 .. n1 do
+    for b in 0 .. n2 do
+      w <- w +| 1;
+      let i = ix a b n2 in
+      let y : u64 = g1 + b in
+      if i < len cur && cur.[i] then (
+        if a < len col && y < len col then cur.[i] <- col.[a] = col.[y] else cur.[i] <- false)
       else ()
     done
   done;
