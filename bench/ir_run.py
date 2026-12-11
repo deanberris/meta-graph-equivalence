@@ -6,7 +6,7 @@ For each workload this records:
 - the decision for an isomorphic copy and for a non-isomorphic perturbation of G;
 - the time and step counts.
 
-Every decision is checked against networkx (VF2), an independent reference.
+Every decision is checked against networkx (VF2++), an independent reference.
 CFI pairs are checked against their known answers instead. The decision is
 used only when a witness was found. Otherwise the graph is reported as
 outside the IR_kmax class this run can certify, and no reference is
@@ -82,6 +82,35 @@ def cfi(base: nx.Graph, twist: bool) -> nx.Graph:
     return g
 
 
+def rehang(gr: nx.Graph, rng: random.Random) -> nx.Graph:
+    """Move one leaf (a node with a single neighbour, or a sink with one
+    parent) to another parent: usually non-isomorphic."""
+    h = gr.copy()
+    if h.is_directed():
+        leaves = [v for v in h if h.out_degree(v) == 0 and h.in_degree(v) == 1]
+    else:
+        leaves = [v for v in h if h.degree(v) == 1]
+    v = rng.choice(leaves)
+    h.remove_node(v)
+    p = rng.choice(list(h.nodes))
+    h.add_node(v, **gr.nodes[v])
+    h.add_edge(p, v)
+    return h
+
+
+def hang(core: nx.Graph, extra: int, rng: random.Random, directed: bool) -> nx.Graph:
+    """`core` with `extra` new nodes hung below it: each new node gets a
+    random earlier node as its parent. Undirected: pendant trees (and twin
+    leaves). Directed: out-trees hanging from a symmetric core."""
+    g = nx.DiGraph(core) if directed else nx.Graph(core)
+    nodes = list(g.nodes)
+    for i in range(extra):
+        v = ("t", i)
+        g.add_edge(rng.choice(nodes), v)
+        nodes.append(v)
+    return g
+
+
 def workload(name: str, n: int, rng: random.Random) -> tuple[nx.Graph, nx.Graph, nx.Graph]:
     """G, an isomorphic copy, and a perturbed (usually non-isomorphic) copy."""
     seed = rng.randrange(1 << 30)
@@ -93,6 +122,23 @@ def workload(name: str, n: int, rng: random.Random) -> tuple[nx.Graph, nx.Graph,
         g = nx.random_regular_graph(3, n, seed=seed)
     elif name == "tree":
         g = nx.random_labeled_tree(n, seed=seed) if hasattr(nx, "random_labeled_tree") else nx.random_tree(n, seed=seed)
+    elif name == "outtree":
+        g = hang(nx.DiGraph([(0, 0)]), n - 1, rng, True)
+        g.remove_edge(0, 0)
+        return g, permuted(g, rng), permuted(rehang(g, rng), rng)
+    elif name == "regular3_twins":
+        # a 3-regular core where every node gets 0-3 pendant leaves
+        k = (n // 3) // 2 * 2
+        g = nx.Graph(nx.random_regular_graph(3, k, seed=seed))
+        for v in range(k):
+            for j in range(rng.randrange(4)):
+                g.add_edge(v, ("leaf", v, j))
+        return g, permuted(g, rng), permuted(rehang(g, rng), rng)
+    elif name == "regular3_trees":
+        # a symmetric 3-regular core with directed out-trees hanging from it
+        k = (n // 2) // 2 * 2
+        g = hang(nx.random_regular_graph(3, k, seed=seed), n - k, rng, True)
+        return g, permuted(g, rng), permuted(rehang(g, rng), rng)
     elif name == "cfi":
         nb = max(4, (n // 10) // 2 * 2)  # a 3-regular base with nb nodes gives 10*nb CFI nodes
         base = nx.random_regular_graph(3, nb, seed=seed)
@@ -106,19 +152,26 @@ def workload(name: str, n: int, rng: random.Random) -> tuple[nx.Graph, nx.Graph,
 
 
 def reference(g: nx.Graph, h: nx.Graph) -> bool:
-    return nx.is_isomorphic(g, h, node_match=lambda x, y: x.get("label", 0) == y.get("label", 0))
+    """networkx VF2++ (Jüttner–Madarasi 2018) on the node labels."""
+    def lab(gr):
+        gr = gr.copy()
+        nx.set_node_attributes(gr, {v: str(gr.nodes[v].get("label", 0)) for v in gr}, "lab")
+        return gr
+    return nx.vf2pp_is_isomorphic(lab(g), lab(h), node_label="lab")
 
 
-def run_case(g: nx.Graph, h: nx.Graph, kmax: int, check: bool, truth: bool | None = None) -> dict:
+def run_case(g: nx.Graph, h: nx.Graph, kmax: int, check: bool, truth: bool | None = None,
+             method: str = "ir") -> dict:
     table: dict = {}
     og, oh = list(g.nodes), list(h.nodes)
     G, H = to_csr(g, og), to_csr(h, oh)
     lg, lh = labels_of(g, og, table), labels_of(h, oh, table)
     c = ir.Count()
     t0 = time.perf_counter()
-    w = ir.witness(G, lg, kmax, c)
+    wit, dec = (ir.witness, ir.decide) if method == "ir" else (ir.hanging_witness, ir.decide_hanging)
+    w = wit(G, lg, kmax, c)
     t1 = time.perf_counter()
-    ans = ir.decide(G, H, lg, lh, w, c) if w is not None else None
+    ans = dec(G, H, lg, lh, w, c) if w is not None else None
     t2 = time.perf_counter()
     if truth is not None:
         ref = truth
@@ -137,6 +190,8 @@ def main() -> None:
     ap.add_argument("--workloads", default="gnp_half,gnp_sparse,regular3,tree,cfi")
     ap.add_argument("--kmax", type=int, default=4)
     ap.add_argument("--trials", type=int, default=5)
+    ap.add_argument("--methods", default="ir", help="ir and/or hanging, comma separated")
+    ap.add_argument("--out", default="ir_results.csv")
     ap.add_argument("--check-max", type=int, default=800, help="largest n checked against networkx")
     args = ap.parse_args()
     P.build()
@@ -150,20 +205,25 @@ def main() -> None:
                     # CFI pairs have known answers: a permuted copy is isomorphic,
                     # and the twisted graph is not (Cai–Fürer–Immerman 1992).
                     truth = (kind == "iso") if name == "cfi" else None
-                    r = run_case(g, h, args.kmax, len(g) <= args.check_max, truth)
-                    rows.append({"workload": name, "n": len(g), "m": g.number_of_edges(), "trial": t,
-                                 "pair": kind, **r})
-            sub = [r for r in rows if r["workload"] == name and r["n"] == len(g)]
-            ks = [r["k"] for r in sub if r["pair"] == "iso"]
-            tt = np.median([r["t_witness_s"] + r["t_decide_s"] for r in sub])
-            print(f"{name:11s} n={len(g):5d}  k found={ks}  median time {tt:.4f}s  "
-                  f"decided {sum(r['answer'] is not None for r in sub)}/{len(sub)}", flush=True)
+                    ref = None
+                    for method in args.methods.split(","):
+                        r = run_case(g, h, args.kmax, len(g) <= args.check_max,
+                                     truth if truth is not None else ref, method)
+                        ref = r["reference"] if r["reference"] is not None else ref
+                        rows.append({"workload": name, "method": method, "size": n, "n": len(g),
+                                     "m": g.number_of_edges(), "trial": t, "pair": kind, **r})
+            for method in args.methods.split(","):
+                sub = [r for r in rows if r["workload"] == name and r["size"] == n and r["method"] == method]
+                ks = [r["k"] for r in sub if r["pair"] == "iso"]
+                tt = np.median([r["t_witness_s"] + r["t_decide_s"] for r in sub])
+                print(f"{name:14s} {method:7s} n~{n:5d}  k found={ks}  median time {tt:.4f}s  "
+                      f"decided {sum(r['answer'] is not None for r in sub)}/{len(sub)}", flush=True)
     OUT.mkdir(exist_ok=True)
-    with open(OUT / "ir_results.csv", "w", newline="") as f:
+    with open(OUT / args.out, "w", newline="") as f:
         wr = csv.DictWriter(f, fieldnames=list(rows[0]))
         wr.writeheader()
         wr.writerows(rows)
-    print(f"wrote {OUT / 'ir_results.csv'}")
+    print(f"wrote {OUT / args.out}")
 
 
 if __name__ == "__main__":
