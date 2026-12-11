@@ -159,3 +159,18 @@ and files it produced.
       composition), walk transfer along counting bisimulations, and layer
       invariance under equal counts.
     → `MetaGraph/Amenable.lean`, `docs/contribution.md`, `docs/iso-in-p.md`.
+20. **Work on #18 and #8.** (2026-12-11)
+    - #18, proved:
+      - `crRel_eq_cbIter`: colour refinement as the code runs it (refine
+        by the number of successors in each class) agrees with the pair
+        iteration round by round.
+      - `countingBisimilar_iff_crRel`: so it computes counting
+        bisimilarity.
+      - `countingBisimilar_iff_crRel_of_card`: the kernel's stopping rule
+        (the number of classes stopped growing) is correct.
+      - `isCountingBisim_of_equitable`: equitable partitions are counting
+        bisimulations.
+      - The bridge is `matching_iff_counts`: inside an equivalence
+        relation, a matching of successors exists iff the successors meet
+        every class equally often.
+    → `MetaGraph/ColourRefinement.lean`.

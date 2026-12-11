@@ -16,3 +16,4 @@ import MetaGraph.Hanging
 import MetaGraph.Layered
 import MetaGraph.Rooted
 import MetaGraph.Amenable
+import MetaGraph.ColourRefinement

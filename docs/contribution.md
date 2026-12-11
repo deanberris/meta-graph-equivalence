@@ -140,9 +140,10 @@ each. At scale they agree with known truth or with VF2++: 1230 pairs at
 n ≤ 1600 with 0 disagreements. `decide_rooted` decides random trees with
 6400 nodes in about 10 ms, always with `k = 1`.
 
-The gap that remains in this chain is cited, not proved: that the stable
-colouring the kernels compute *is* counting bisimilarity (#18). The
-kernels' functional correctness is also open (#8).
+That the stable colouring of colour refinement *is* counting bisimilarity
+is now proved (#18). It is `countingBisimilar_iff_crRel_of_card`, and it
+covers the kernel's own stopping rule. The kernels' functional correctness
+is still open (#8).
 
 ## Not new, and not claimed
 
