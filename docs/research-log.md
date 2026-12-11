@@ -356,3 +356,21 @@ and files it produced.
     - The coalgebraic view is from the literature; the doc says so.
     - New direction: #51 (converse, iso = equivalence + bijection,
       individualisation, E as a shape, a generic kernel).
+30. **Follow #51 to a reportable finding; include #49; implement in Pia
+    with Python references.** (2026-12-11)
+    - Equivalence, proved for every regular shape: `behEq_iff_key`,
+      `key_invariant_round`; `eShape` makes E a parameter.
+    - Isomorphism, proved: `rooted_shapeIso_iff`, `shapeIso_iff_range`,
+      `aut_trivial`.
+    → `MetaGraph/ShapeEquiv.lean`.
+    - #49: `twinSwap`, `mixedIso_iff_mark_of_twins`.
+    → `MetaGraph/Twins.lean`.
+    - Pia kernels `find_tie`, `twins`, `refine_mixed_round`, each with a
+      proved cost bound and a Python reference; 1105 goals prove.
+    - Measured: order-aware rounds on cyclic graphs cut ties from 10 to 8
+      of 1000; twin pruning skips 2 candidates in 300 graphs (twins are
+      rare); symmetric graphs (rook 4×4 vs Shrikhande) are decided
+      correctly with a bounded search.
+    - Polynomial-time question: a ladder, not a partition.
+    → `docs/findings.md`.
+    - New direction: #53.

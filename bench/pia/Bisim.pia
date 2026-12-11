@@ -88,6 +88,11 @@ interface C @abi(c) = sig
     -> (order : inout mutable [u32]) -> (deg : inout mutable [u32]) -> u32
   let canon_operands : (off : [u32]) -> (adj : [u32]) -> (comm : [u8]) -> (key : [u64])
     -> (cadj : inout mutable [u32]) -> u8
+  let find_tie : (off : [u32]) -> (cadj : [u32]) -> (comm : [u8]) -> (key : [u64]) -> u32
+  let twins : (off : [u32]) -> (adj : [u32]) -> (poff : [u32]) -> (padj : [u32])
+    -> (comm : [u8]) -> (lab : [u64]) -> (x : u32) -> (y : u32) -> bool
+  let refine_mixed_round : (off : [u32]) -> (adj : [u32]) -> (comm : [u8]) -> (init : [u64])
+    -> (cin : [u64]) -> (cout : inout mutable [u64]) -> bool
 end
 
 (** The cell of pair `(a, b)` in a dense `n1 * n2` relation. *)
@@ -1560,3 +1565,123 @@ let canon_operands (off : [u32]) (adj : [u32]) (comm : [u8]) (key : [u64])
       else ()
     done;
     st)
+
+(* ---- The tie search (issues #47, #49, #51) ---- *)
+
+(** A tied operand in a canonical form (`cadj` from `canon_operands`, so the
+    operands of each commutative node are sorted by key): some node that is
+    one of two distinct operands with equal keys, or `max u32` if there is
+    no tie. The search marks this node (`mixedIso_iff_mark`,
+    MetaGraph/MixedTies.lean). Proved: at most n + m loop iterations. *)
+let find_tie (off : [u32]) (cadj : [u32]) (comm : [u8]) (key : [u64]) : u32
+  costs iterations <= len comm + len cadj
+=
+  let n = len comm in
+  if n >= max u32 || len off <> n + 1 || len key <> n then max u32
+  else (
+    let res : mutable u32 = max u32 in
+    let used : mutable usize = 0 in
+    for x in 0 .. n
+      invariant used <= len cadj
+      invariant spent iterations <= x + used
+    do
+      let lo = off.[x] in
+      let hi = off.[x + 1] in
+      if res = max u32 && comm.[x] <> 0 && lo <= hi && hi <= len cadj
+         && hi - lo <= len cadj - used then (
+        for i in lo .. hi
+          invariant spent iterations <= x + 1 + used + (i - lo)
+        do
+          if i > lo then (
+            let p = cadj.[i - 1] in
+            let q = cadj.[i] in
+            if p < n && q < n then (
+              if key.[p] = key.[q] && p <> q && res = max u32 then res <- q else ())
+            else ())
+          else ()
+        done;
+        used <- used + (hi - lo))
+      else ()
+    done;
+    res)
+
+(** Twins: distinct nodes x and y with equal labels, the same operand list
+    and the same list of users, all of them commutative. `poff`/`padj` are
+    the predecessor lists from `transpose`, which lists users in increasing
+    order, once per use. Swapping twins is an automorphism (`twinSwap`,
+    MetaGraph/Twins.lean), so after one twin fails as a candidate the other
+    can be skipped. Proved: at most deg x + indeg x loop iterations. *)
+let twins (off : [u32]) (adj : [u32]) (poff : [u32]) (padj : [u32]) (comm : [u8])
+    (lab : [u64]) (x : u32) (y : u32) : bool
+  costs iterations <= len adj + len padj
+=
+  let n = len comm in
+  if n >= max u32 || len off <> n + 1 || len poff <> n + 1 || len lab <> n
+     || x >= n || y >= n || x = y then false
+  else if lab.[x] <> lab.[y] then false
+  else (
+    let lo1 = off.[x] in
+    let hi1 = off.[x + 1] in
+    let lo2 = off.[y] in
+    let hi2 = off.[y + 1] in
+    let pl1 = poff.[x] in
+    let ph1 = poff.[x + 1] in
+    let pl2 = poff.[y] in
+    let ph2 = poff.[y + 1] in
+    if lo1 <= hi1 && hi1 <= len adj && lo2 <= hi2 && hi2 <= len adj && hi1 - lo1 = hi2 - lo2
+       && pl1 <= ph1 && ph1 <= len padj && pl2 <= ph2 && ph2 <= len padj
+       && ph1 - pl1 = ph2 - pl2 then (
+      let ok : mutable bool = true in
+      for i in 0 .. hi1 - lo1
+        invariant spent iterations <= i
+      do
+        if adj.[lo1 + i] <> adj.[lo2 + i] then ok <- false else ()
+      done;
+      for i in 0 .. ph1 - pl1
+        invariant spent iterations <= (hi1 - lo1) + i
+      do
+        let p = padj.[pl1 + i] in
+        if p <> padj.[pl2 + i] then ok <- false
+        else if p < n then (if comm.[p] = 0 then ok <- false else ())
+        else ok <- false
+      done;
+      ok)
+    else false)
+
+(** One round of order-aware refinement, for graphs with cycles (#49): the
+    new colour of a node is a hash of its label and its operands' old
+    colours, folded in order at ordered nodes and summed at commutative
+    ones. It is `rank_colours_mixed` without the topological order. Each
+    round keeps colours invariant (`key_invariant_round`,
+    MetaGraph/ShapeEquiv.lean). Proved: at most n + m loop iterations. *)
+let refine_mixed_round (off : [u32]) (adj : [u32]) (comm : [u8]) (init : [u64])
+    (cin : [u64]) (cout : inout mutable [u64]) : bool
+  costs iterations <= len cout + len adj
+=
+  let n = len cout in
+  if n >= max u32 || len cin <> n || len init <> n || len comm <> n || len off <> n + 1 then false
+  else (
+    let ok : mutable bool = true in
+    let used : mutable usize = 0 in
+    for x in 0 .. n
+      invariant used <= len adj
+      invariant spent iterations <= x + used
+    do
+      let lo = off.[x] in
+      let hi = off.[x + 1] in
+      if lo <= hi && hi <= len adj && hi - lo <= len adj - used then (
+        let acc : mutable u64 = 0 in
+        for k in lo .. hi
+          invariant spent iterations <= x + 1 + used + (k - lo)
+        do
+          let y = adj.[k] in
+          if y < n then (
+            if comm.[x] <> 0 then acc <- wadd acc (mix (wadd cin.[y] 1))
+            else acc <- mix (wadd (mix (wadd acc 0x2545F4914F6CDD1D)) (mix (wadd cin.[y] 1))))
+          else ok <- false
+        done;
+        used <- used + (hi - lo);
+        cout.[x] <- mix (wadd (mix (wadd init.[x] 1)) (mix (wadd acc 0x9E3779B97F4A7C15))))
+      else ok <- false
+    done;
+    ok)

@@ -297,13 +297,101 @@ def mixed_keys(g1: CSR, lab1: np.ndarray, comm1: np.ndarray,
                     down = rank_colours(rev, col, back)
                     col = rank_colours_mixed(u, down, comm, order)
             return col
+    if ORDER_AWARE_CYCLES:
+        return mixed_rounds(u, lab, np.concatenate([comm1, comm2]).astype(np.uint8))
     blk, _ = stable(u, lab, Count())
     return blk.astype(np.uint64)
 
 
+ORDER_AWARE_CYCLES = True   # False: the counting colours of #42 on cyclic graphs (for comparison)
+MASK = (1 << 64) - 1
+
+
+def _mix(z: int) -> int:
+    z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & MASK
+    z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & MASK
+    return z ^ (z >> 31)
+
+
+def refine_mixed_round(g: CSR, init: np.ndarray, comm: np.ndarray, cin: np.ndarray) -> np.ndarray:
+    """One round of order-aware refinement (#49), by the Pia kernel
+    `refine_mixed_round`: no topological order needed, so it works on
+    cycles. Invariant by `key_invariant_round`."""
+    cout = np.zeros(g.n, dtype=np.uint64)
+    ok = lib().refine_mixed_round(*sl(g.off), *sl(g.adj), *sl(np.ascontiguousarray(comm, np.uint8)),
+                                  *sl(np.ascontiguousarray(init, np.uint64)),
+                                  *sl(np.ascontiguousarray(cin, np.uint64)), *sl(cout))
+    if not ok:
+        raise ValueError("malformed graph")
+    return cout
+
+
+def refine_mixed_round_py(g: CSR, init, comm, cin) -> np.ndarray:
+    """Python reference for `refine_mixed_round` (same hash, bit for bit)."""
+    out = np.zeros(g.n, dtype=np.uint64)
+    for x in range(g.n):
+        acc = 0
+        for k in range(int(g.off[x]), int(g.off[x + 1])):
+            h = _mix((int(cin[g.adj[k]]) + 1) & MASK)
+            if comm[x]:
+                acc = (acc + h) & MASK
+            else:
+                acc = _mix((_mix((acc + 0x2545F4914F6CDD1D) & MASK) + h) & MASK)
+        out[x] = _mix((_mix((int(init[x]) + 1) & MASK) + _mix((acc + 0x9E3779B97F4A7C15) & MASK)) & MASK)
+    return out
+
+
+def mixed_rounds(g: CSR, lab: np.ndarray, comm: np.ndarray, rounds: list | None = None) -> np.ndarray:
+    """Order-aware colours on any graph, cycles included (#49): rounds of
+    `refine_mixed_round` from the constant colouring until the number of
+    colours stops growing. Each round refines the last, so that is the
+    stable partition."""
+    col = np.zeros(g.n, dtype=np.uint64)
+    count = 0
+    for k in range(g.n + 1):
+        col = refine_mixed_round(g, lab, comm, col)
+        c = np.unique(col).size
+        if c == count:
+            break
+        count = c
+    if rounds is not None:
+        rounds.append(k + 1)
+    return col
+
+
+def find_tie(c: CSR, comm: np.ndarray, key: np.ndarray) -> int | None:
+    """A tied operand of the canonical form `c` (Pia `find_tie`), or None."""
+    x = int(lib().find_tie(*sl(c.off), *sl(c.adj), *sl(np.ascontiguousarray(comm, np.uint8)),
+                           *sl(np.ascontiguousarray(key, np.uint64))))
+    return None if x == 0xFFFFFFFF else x
+
+
+def twins(g: CSR, rev: CSR, comm: np.ndarray, lab: np.ndarray, x: int, y: int) -> bool:
+    """x and y are twins (Pia `twins`): swapping them is an automorphism
+    (`twinSwap`, MetaGraph/Twins.lean)."""
+    return bool(lib().twins(*sl(g.off), *sl(g.adj), *sl(rev.off), *sl(rev.adj),
+                            *sl(np.ascontiguousarray(comm, np.uint8)),
+                            *sl(np.ascontiguousarray(lab, np.uint64)), U32(x), U32(y)))
+
+
+def twins_py(g: CSR, comm, lab, x: int, y: int) -> bool:
+    """Python reference for `twins`, straight from the Lean definition."""
+    ops = lambda p: g.adj[g.off[p]:g.off[p + 1]].tolist()
+    if x == y or lab[x] != lab[y] or ops(x) != ops(y):
+        return False
+    for p in range(g.n):
+        o = ops(p)
+        if comm[p]:
+            if o.count(x) != o.count(y):
+                return False
+        elif x in o or y in o:
+            return False
+    return True
+
+
 def tied_operand(g: CSR, comm: np.ndarray, key: np.ndarray) -> int | None:
-    """A node that is one of two distinct operands with equal keys of some
-    commutative node, or None if there is no tie."""
+    """Python reference for `find_tie`: a node that is one of two distinct
+    operands with equal keys of some commutative node, or None."""
     deg = np.diff(g.off.astype(np.int64))
     src = np.repeat(np.arange(g.n, dtype=np.int64), deg)
     keep = comm[src].astype(bool)
@@ -325,6 +413,7 @@ def _mixed(g1, lab1, comm1, r, g2, lab2, comm2, s, depth, max_marks, stats):
     if stats.get("passes", 0) >= stats["budget"]:
         return "tie", None
     stats["passes"] = stats.get("passes", 0) + 1
+    stats["marks"] = max(stats.get("marks", 0), depth)
     key = mixed_keys(g1, lab1, comm1, g2, lab2, comm2)
     k1, k2 = key[: g1.n], key[g1.n:]
     if k1[r] != k2[s]:
@@ -349,20 +438,27 @@ def _mixed(g1, lab1, comm1, r, g2, lab2, comm2, s, depth, max_marks, stats):
             if not np.array_equal(np.sort(src | g.adj), np.sort(src | c.adj)):
                 raise RuntimeError("canon_operands changed an operand multiset")
         f = port_iso(c1, lab1, r, c2, lab2, s)
-        stats["marks"] = max(stats.get("marks", 0), depth)
         return ("iso", f) if f is not None else ("not", None)
     if depth >= max_marks:
         return "tie", None
     # Individualise (`mixedIso_iff_mark`): mark a tied operand b of H, then
     # try each a of G with b's key, marked alike.
-    b = tied_operand(g2, comm2, k2)
+    b = find_tie(c2, comm2, k2)
     tag = np.uint64(depth + 1) << np.uint64(MARK_SHIFT)
     l2 = lab2.copy()
     l2[b] |= tag
     tie = False
+    failed = []
     for a in np.flatnonzero(k1 == k2[b]):
         if stats["passes"] >= stats["budget"]:
             return "tie", None
+        # a twin of a failed candidate fails too (`mark_of_automorphism`, `twinSwap`)
+        if stats["twins"] and failed:
+            if "rev1" not in stats:
+                stats["rev1"] = P.transpose(g1, P.Work(), "twins")
+            if any(twins(g1, stats["rev1"], comm1, lab1, x, int(a)) for x in failed[-4:]):
+                stats["skipped"] = stats.get("skipped", 0) + 1
+                continue
         stats["tries"] = stats.get("tries", 0) + 1
         l1 = lab1.copy()
         l1[a] |= tag
@@ -370,12 +466,15 @@ def _mixed(g1, lab1, comm1, r, g2, lab2, comm2, s, depth, max_marks, stats):
         if v == "iso":
             return v, f
         tie |= v == "tie"
+        if v == "not":
+            failed.append(int(a))
     return ("tie", None) if tie else ("not", None)
 
 
 def mixed_iso(g1: CSR, lab1: np.ndarray, r: int, g2: CSR, lab2: np.ndarray, s: int,
               comm_labels, max_marks: int = 8, max_passes: int = 64,
-              updown: int = 1, stats: dict | None = None) -> tuple[str, np.ndarray | None]:
+              updown: int = 1, twin_prune: bool = True,
+              stats: dict | None = None) -> tuple[str, np.ndarray | None]:
     """Rooted isomorphism with mixed operands (#42, #45). Nodes whose label is
     in `comm_labels` take their operands as a multiset, the others in order.
 
@@ -400,6 +499,7 @@ def mixed_iso(g1: CSR, lab1: np.ndarray, r: int, g2: CSR, lab2: np.ndarray, s: i
     stats = stats if stats is not None else {}
     stats["budget"] = max_passes
     stats["updown"] = updown
+    stats["twins"] = twin_prune
     return _mixed(g1, lab1, comm1, r, g2, lab2, comm2, s, 0, max_marks, stats)
 
 
