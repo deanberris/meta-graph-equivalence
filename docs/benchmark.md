@@ -95,7 +95,13 @@ All three decide the greatest bisimulation inside a candidate relation `E`.
 The raw rows are in `bench/results/results_<mode>.csv`. To rerun, use
 `python3 bench/run.py --mode eaware` (it needs `piac` on the PATH).
 
-## Results at n = 2000
+## Results at n = 2000 (dense relations, before #3)
+
+These are the measurements from the E-aware round, made with every relation
+held as a dense n₁·n₂ bitmap. Those code paths remain as the `*_dense` modes
+(`results_*_dense.csv` for `last` and `eaware`; the git history has the
+rest). The default modes now use sparse candidate lists; see
+[Sparse candidate lists](#sparse-candidate-lists-issue-3) below.
 
 Each time column is pruned time ÷ unpruned time, so values below 1 mean the
 pruning wins. The best mode in each row is in bold. *Survive* is the
@@ -194,16 +200,76 @@ How the `eaware` time ratio changes with n (250 → 500 → 1000 → 2000):
    nothing is cut, and `last` and `geometric` cost within a few percent of
    the unpruned run.
 
+## Sparse candidate lists (issue #3)
+
+The candidates are now held as a CSR list by G node (`Pairs` in
+`bench/pia_bisim.py`), and the column lists come from the transpose kernel.
+These new kernels are proved memory safe in Pia, with 369 goals proved in the
+whole file:
+- `components_sparse`, `cut_sparse`, `project_sparse` and `prune_sparse` cost
+  O(n₁ + candidates) instead of O(n₁·n₂);
+- `scatter` writes the survivors into the dense bitmap that the final counter
+  run still takes.
+
+E is given in both forms, and building the list is not timed. The tests
+check that sparse and dense modes leave identical candidate counts after
+every level, and that both match the Python reference.
+
+Time ratios at n = 2000 (pruned ÷ unpruned; same run for both columns of a
+mode):
+
+| workload | \|E\| | `eaware` dense | `eaware` sparse | `last` dense | `last` sparse |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| random_top | 4.0M | **0.13** | 0.18 | 0.80 | 0.81 |
+| random_e30 | 1.2M | 0.57 | **0.18** | 1.29 | 1.09 |
+| tolerance | 391k | 1.33 | 1.11 | 1.00 | **0.97** |
+| tolerance_copy | 392k | 1.35 | 1.05 | 1.00 | **0.99** |
+| iso_copy_top | 4.0M | **0.15** | 0.18 | 0.83 | 0.84 |
+| layered_top | 4.0M | 0.16 | 0.16 | **0.13** | 0.13 |
+| tree_top | 4.0M | 0.41 | 0.50 | **0.34** | 0.38 |
+| regular_top | 4.0M | 1.12 | 1.29 | **1.03** | 1.08 |
+| regular_labels | 503k | 0.61 | **0.22** | 1.01 | 0.98 |
+| regular_tolerance | 391k | 1.32 | **1.03** | 1.02 | 0.99 |
+
+How sparse `eaware`'s time ratio changes with n (250 → 500 → 1000 → 2000):
+- random_e30: 0.44 → 0.31 → 0.22 → 0.18
+- regular_labels: 0.60 → 0.34 → 0.25 → 0.22
+
+### Findings
+
+1. **When E is sparse, the overhead is gone.**
+   - On `random_e30` (30% density), `eaware` goes from 1.8× faster to 5.5×
+     faster than unpruned.
+   - On `regular_labels` (12.5%), it goes from 1.6× to 4.5× faster. The
+     components step falls from 16M steps to 2.0M.
+   - On the tolerance workloads, the cost of trying `eaware` drops from
+     about 1.33× to 1.03–1.11×. What remains is the components step (O(|E|))
+     and `scatter`.
+2. **When E is close to ⊤, the dense form wins.** With |E| = n₁n₂, a list
+   holds the same number of pairs as the bitmap, but walking a list costs
+   more per pair than sweeping bits. It also needs a transpose. So `eaware`
+   on `random_top` is 0.18 sparse against 0.13 dense, and `regular_top`
+   gets slightly worse.
+   - The representation should therefore follow the density of E. That is
+     an input to the dispatch rule (#4).
+3. **`last` barely moves.** Its cost is the abstract solve and clearing the
+   abstract relation, which has k₁·k₂ block pairs, not the projection. With
+   nearly discrete blocks, k₁·k₂ is about n₁n₂ anyway.
+4. **The final counter run is still dense.** `solve_modal` takes an
+   n₁·n₂ bitmap and dense counters, and it sweeps every cell in time. Its
+   step count does not include that sweep. So once E is cut to 0.4%
+   (`regular_labels`), the concrete run is the floor. Making it sparse is
+   tracked as #16.
+
 ## Known limitations of this benchmark
 
-- **Dense relations.**
-  - `project`, `prune` and `cut` sweep all n₁·n₂ pairs, which is 4M steps
-    per pass at n = 2000.
-  - `components` scans a full row or column for every node, which is
-    2·n₁·n₂ steps per round.
-  - A sparse candidate list would make these O(|candidates|). That is the
-    main overhead left in `eaware`, and all of its cost on the tolerance
-    workloads.
+- **The final counter run is dense.**
+  - The pruning kernels are sparse since #3, but `solve_modal` still takes
+    an n₁·n₂ bitmap and dense counters.
+  - Its time includes a full sweep of the n₁·n₂ cells, which its step count
+    leaves out. So the *work* column under-counts the concrete phase
+    compared with the others.
+  - Tracked as #16.
 - **Plain colour refinement.** It is signature hashing, costing
   O((n + m) · rounds), not Paige–Tarjan's O(m log n). Signatures are 64-bit
   hashes. A collision would merge blocks, which keeps the cut sound but
@@ -216,11 +282,12 @@ How the `eaware` time ratio changes with n (250 → 500 → 1000 → 2000):
 
 Each is tracked as a GitHub issue with the `direction` label.
 
-- **Sparse candidates** (#3). Store E as a CSR list, so that `components` and
-  `cut` cost O(|E|) and then O(survivors).
+- **Sparse candidates** (#3). Done; see above. A sparse final counter run
+  remains (#16).
 - **A dispatch rule** (#4). Use `eaware` when E has more than one component or
   the graphs have sinks. Otherwise use `last`, or skip pruning altogether.
-  Both conditions are cheap to test.
+  Use the dense representation when E is near ⊤ and the sparse one
+  otherwise. All of these conditions are cheap to test.
 - **Tolerance-style E** (#5). Try E-dependent block maps in the modal abstraction
   (for example, bucket weights by ⌊w/t⌋). That is sound for any maps, but it
   is untested whether it cuts enough to pay.

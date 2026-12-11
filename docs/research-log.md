@@ -49,3 +49,10 @@ and files it produced.
 11. **Merge as soon as a PR is green, to keep preserving history as
     understanding evolves.** New `CLAUDE.md` rule: merge commits, never
     squash. PR #2 merged under it.
+12. **Work on issue #3, sparse candidate lists.** The pruning kernels are now
+    O(n₁ + candidates). This gives 5.5× on a random E (was 1.8×) and 4.5× on
+    label E (was 1.6×), and the overhead of `eaware` on interval E drops to
+    3–11%. Dense still wins when E is near ⊤. The final counter run is still
+    dense, which is now #16.
+    → `bench/pia/Bisim.pia` (`*_sparse`, `scatter`), `bench/pia_bisim.py`
+    (`Pairs`), `docs/benchmark.md`.

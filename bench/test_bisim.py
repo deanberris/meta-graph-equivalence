@@ -62,11 +62,15 @@ def test_pia() -> None:
         G, H = P.CSR.of_lists(g.succ), P.CSR.of_lists(h.succ)
         got = P.solve_concrete(G, H, dense, P.Work())
         assert (got == want).all(), (g, h, e)
-        for mode in ("all", "geometric", "last", "eaware", "eaware_modal"):
+        trace = {}
+        for mode in P.MODES:
             pr = P.solve_mode(G, H, dense, mode)
             assert (pr.result == want).all(), (mode, g, h, e)
+            trace[mode] = pr.cand_after_level
+        for mode in P.SPARSE_MODES:
+            assert trace[mode] == trace[mode + "_dense"], (mode, g, h, e)
         trials += 1
-    print(f"ok: {trials} random instances, Pia kernels == Python reference (concrete + 5 pruning modes)")
+    print(f"ok: {trials} random instances, Pia kernels == Python reference (concrete + 5 pruning modes, sparse and dense)")
 
     # For a difunctional E (equal labels), one E-aware round is already exact.
     for _ in range(300):
@@ -85,9 +89,9 @@ def test_pia() -> None:
             for b in ref[a]:
                 want[a * n2 + b] = True
         G, H = P.CSR.of_lists(g.succ), P.CSR.of_lists(h.succ)
-        pr = P.solve_eaware(G, H, dense)
-        assert pr.cand_after_level[0] == int(want.sum()), (g, h, e)
-        assert (pr.result == want).all()
+        for pr in (P.solve_eaware(G, H, dense), P.solve_mode(G, H, dense, "eaware")):
+            assert pr.cand_after_level[0] == int(want.sum()), (g, h, e)
+            assert (pr.result == want).all()
     print("ok: 300 difunctional instances, the first E-aware cut is already the answer")
 
 
