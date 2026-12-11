@@ -207,4 +207,13 @@ and files it produced.
       bisimilarity under `E` *is* isomorphism. So the linear-time check
       decides DAG isomorphism after value numbering.
     → issue #35.
-
+22. **Prove #35, and list what else could be proved.** (2026-12-11)
+    - Proved `iso_iff_roots_bisimilar`. On extensional graphs (CSE/GVN at a
+      fixpoint) where every node is reachable from the roots, isomorphism
+      is bisimilarity of the roots. Plain bisimulation suffices, and no
+      finiteness is needed.
+    - Along the way: `IsBisim.symm`, `IsBisim.comp`, `Bisimilar.symm` and
+      `Bisimilar.trans` under label relations.
+    - New directions: #37 (GVN quotient), #38 (one-pass rank refinement
+      and a linear Pia kernel), #39 (ordered operands).
+    → `MetaGraph/Extensional.lean`.
