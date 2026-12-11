@@ -24,13 +24,14 @@ All three decide the greatest bisimulation inside a candidate relation `E`.
     `Bisimilar E'` loses nothing. That theorem uses no axioms;
     `bisimilar_iff_prune_labels` uses `propext` and `Quot.sound`.
 - **Proved in Pia.** Every kernel in `bench/pia/Bisim.pia` passes
-  `piac --verify`, with 990 goals proved and none failed (the count includes
+  `piac --verify`, with 1023 goals proved and none failed (the count includes
   the `IR_k`, hanging-class and layered-class kernels, and the result checker
   `check_equitable`, and the one-pass DAG kernel `rank_colours`, whose
   cost bound of `3n + m` loop iterations is also proved, and the
   ordered-operand isomorphism kernels `port_iso` and `check_port_iso`, and
   the topological sort `topo_sinks_first`, also within `3n + m` iterations,
-  and the operand canonicaliser `canon_operands`, within `n + 67m`). The goals cover
+  and the operand canonicaliser `canon_operands`, within `n + 67m`, and the order-aware
+  `rank_colours_mixed`, within `3n + m`). The goals cover
   memory safety, absence of overflow and index bounds on *any* input. They
   do not say that the kernels compute bisimilarity, or that colour
   refinement reaches the coarsest stable partition. That rests on the

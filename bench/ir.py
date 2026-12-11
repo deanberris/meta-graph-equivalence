@@ -260,29 +260,124 @@ def gvn_normal_form(g: CSR, lab: np.ndarray, root: int) -> tuple[CSR, np.ndarray
     return CSR(k, off.astype(np.uint32), adj.astype(np.uint32)), lab[rep], int(cls[root])
 
 
-def mixed_iso(g1: CSR, lab1: np.ndarray, r: int, g2: CSR, lab2: np.ndarray, s: int,
-              comm_labels) -> tuple[str, np.ndarray | None]:
-    """Rooted isomorphism with mixed operands (#42). Nodes whose label is in
-    `comm_labels` take their operands as a multiset, the others in order.
-    Returns ("iso", f), ("not", None), or ("tie", None) when a commutative
-    node of H has two distinct operands with equal keys, so the canonical
-    form is not forced (`mixedIso_iff_canon` needs `NoTies` on H)."""
-    if g1.n != g2.n or g1.adj.size != g2.adj.size:
+def rank_colours_mixed(g: CSR, init: np.ndarray, comm: np.ndarray,
+                       order: np.ndarray) -> np.ndarray | None:
+    """Order-aware one-pass refinement (#45), by the Pia kernel
+    `rank_colours_mixed`: operands in order at nodes with comm == 0, as a
+    multiset elsewhere. None if `order` is not a sinks-first order."""
+    col = np.zeros(g.n, dtype=np.uint64)
+    pos = np.zeros(g.n, dtype=np.uint32)
+    ok = lib().rank_colours_mixed(*sl(g.off), *sl(g.adj), *sl(np.ascontiguousarray(order)),
+                                  *sl(np.ascontiguousarray(init, np.uint64)),
+                                  *sl(np.ascontiguousarray(comm, np.uint8)), *sl(col), *sl(pos))
+    return col if ok else None
+
+
+def mixed_keys(g1: CSR, lab1: np.ndarray, comm1: np.ndarray,
+               g2: CSR, lab2: np.ndarray, comm2: np.ndarray) -> np.ndarray:
+    """Keys every mixed isomorphism preserves: the order-aware colouring of
+    the union (`key_invariant_of_mixedWellDefined`) when it is acyclic, else
+    the stable counting colouring (`invariant_keys`)."""
+    u = union(g1, g2)
+    lab = np.concatenate([lab1, lab2]).astype(np.uint64)
+    order = topo_order(u)
+    if order is not None:
+        col = rank_colours_mixed(u, lab, np.concatenate([comm1, comm2]).astype(np.uint8), order)
+        if col is not None:
+            return col
+    blk, _ = stable(u, lab, Count())
+    return blk.astype(np.uint64)
+
+
+def tied_operand(g: CSR, comm: np.ndarray, key: np.ndarray) -> int | None:
+    """A node that is one of two distinct operands with equal keys of some
+    commutative node, or None if there is no tie."""
+    deg = np.diff(g.off.astype(np.int64))
+    src = np.repeat(np.arange(g.n, dtype=np.int64), deg)
+    keep = comm[src].astype(bool)
+    src, tgt = src[keep], g.adj[keep].astype(np.int64)
+    if src.size < 2:
+        return None
+    k = key[tgt]
+    o = np.lexsort((tgt, k, src))
+    src, tgt, k = src[o], tgt[o], k[o]
+    bad = (src[1:] == src[:-1]) & (k[1:] == k[:-1]) & (tgt[1:] != tgt[:-1])
+    hit = np.flatnonzero(bad)
+    return int(tgt[hit[0]]) if hit.size else None
+
+
+MARK_SHIFT = 56   # labels must stay below 2**56: marks use the bits above
+
+
+def _mixed(g1, lab1, comm1, r, g2, lab2, comm2, s, depth, max_marks, stats):
+    if stats.get("passes", 0) >= stats["budget"]:
+        return "tie", None
+    stats["passes"] = stats.get("passes", 0) + 1
+    key = mixed_keys(g1, lab1, comm1, g2, lab2, comm2)
+    k1, k2 = key[: g1.n], key[g1.n:]
+    if k1[r] != k2[s]:
         return "not", None
-    key = invariant_keys(g1, lab1, g2, lab2)
-    cs = np.array(sorted(comm_labels), dtype=np.uint64)
-    c1, st1 = canon(g1, np.isin(lab1, cs), key[: g1.n])
-    c2, st2 = canon(g2, np.isin(lab2, cs), key[g1.n:])
+    c1, st1 = canon(g1, comm1, k1)
+    c2, st2 = canon(g2, comm2, k2)
     if st1 == 2 or st2 == 2:
         raise ValueError("malformed graph or a commutative node with more than 64 operands")
-    if st2 == 1:
+    if st2 == 0:
+        for g, c in ((g1, c1), (g2, c2)):        # the canonical form permutes operands only
+            src = np.repeat(np.arange(g.n, dtype=np.uint64),
+                            np.diff(g.off.astype(np.int64))) << np.uint64(32)
+            if not np.array_equal(np.sort(src | g.adj), np.sort(src | c.adj)):
+                raise RuntimeError("canon_operands changed an operand multiset")
+        f = port_iso(c1, lab1, r, c2, lab2, s)
+        stats["marks"] = max(stats.get("marks", 0), depth)
+        return ("iso", f) if f is not None else ("not", None)
+    if depth >= max_marks:
         return "tie", None
-    for g, c in ((g1, c1), (g2, c2)):        # the canonical form permutes operands only
-        src = np.repeat(np.arange(g.n, dtype=np.uint64), np.diff(g.off.astype(np.int64))) << np.uint64(32)
-        if not np.array_equal(np.sort(src | g.adj), np.sort(src | c.adj)):
-            raise RuntimeError("canon_operands changed an operand multiset")
-    f = port_iso(c1, lab1, r, c2, lab2, s)
-    return ("iso", f) if f is not None else ("not", None)
+    # Individualise (`mixedIso_iff_mark`): mark a tied operand b of H, then
+    # try each a of G with b's key, marked alike.
+    b = tied_operand(g2, comm2, k2)
+    tag = np.uint64(depth + 1) << np.uint64(MARK_SHIFT)
+    l2 = lab2.copy()
+    l2[b] |= tag
+    tie = False
+    for a in np.flatnonzero(k1 == k2[b]):
+        if stats["passes"] >= stats["budget"]:
+            return "tie", None
+        stats["tries"] = stats.get("tries", 0) + 1
+        l1 = lab1.copy()
+        l1[a] |= tag
+        v, f = _mixed(g1, l1, comm1, r, g2, l2, comm2, s, depth + 1, max_marks, stats)
+        if v == "iso":
+            return v, f
+        tie |= v == "tie"
+    return ("tie", None) if tie else ("not", None)
+
+
+def mixed_iso(g1: CSR, lab1: np.ndarray, r: int, g2: CSR, lab2: np.ndarray, s: int,
+              comm_labels, max_marks: int = 8, max_passes: int = 64,
+              stats: dict | None = None) -> tuple[str, np.ndarray | None]:
+    """Rooted isomorphism with mixed operands (#42, #45). Nodes whose label is
+    in `comm_labels` take their operands as a multiset, the others in order.
+
+    Keys are order-aware (`rank_colours_mixed`), so `sub x y` and `sub y x`
+    differ. When a commutative node of H still has two distinct operands
+    with equal keys, one of them is individualised (`mixedIso_iff_mark`) and
+    the search recurses, up to `max_marks` deep and `max_passes` passes in
+    all. Returns ("iso", f), ("not", None), or ("tie", None) if a limit was
+    reached. The search is exponential in the worst case; on a value-numbered
+    graph (#37) there are no ties and it makes one pass. `stats`
+    collects the passes, the candidates tried and the deepest mark used."""
+    if g1.n != g2.n or g1.adj.size != g2.adj.size:
+        return "not", None
+    lab1 = np.ascontiguousarray(lab1, dtype=np.uint64)
+    lab2 = np.ascontiguousarray(lab2, dtype=np.uint64)
+    if max(int(lab1.max(initial=0)), int(lab2.max(initial=0))) >> MARK_SHIFT:
+        raise ValueError("labels must be below 2**56")
+    cs = np.array(sorted(comm_labels), dtype=np.uint64)
+    comm1 = np.isin(lab1, cs).astype(np.uint8)
+    comm2 = np.isin(lab2, cs).astype(np.uint8)
+    stats = stats if stats is not None else {}
+    stats["budget"] = max_passes
+    return _mixed(g1, lab1, comm1, r, g2, lab2, comm2, s, 0, max_marks, stats)
 
 
 def stable_py(g: CSR, init: np.ndarray, count: Count) -> tuple[np.ndarray, int]:

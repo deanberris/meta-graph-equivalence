@@ -313,3 +313,20 @@ and files it produced.
       - A raw 10⁶-node DAG ties.
       - Its value-numbered form (8.3·10⁵ nodes) decides in 0.57 s.
     - New direction: #45 (ties).
+27. **Do #45: ties among commutative operands.** (2026-12-11)
+    - Proved: an order-aware signature is invariant under every mixed
+      isomorphism on a DAG (`key_invariant_of_mixedWellDefined`), and
+      individualisation is exact (`mixedIso_iff_mark`).
+    → `MetaGraph/MixedTies.lean`.
+    - Pia kernel `rank_colours_mixed`: order-sensitive fold at ordered
+      nodes, commutative sum elsewhere, cost bound `3n + m`; all 1023
+      goals prove.
+    - `ir.mixed_iso` now uses order-aware keys and, on a tie, marks a tied
+      operand and recurses, within limits on marks and passes.
+    - `bench/test_mixed.py`, same 2000 pairs as #42:
+      - ties fall from 70 to 29 with order-aware keys;
+      - one mark resolves each of the 29 (40 candidates tried);
+      - all 2000 decided, all agree with brute force (998 iso, 1002 not).
+      - A raw 10⁶-node DAG still stops at the pass limit; the value-numbered
+        form decides in 0.64 s.
+    - New direction: #47 (bound or prune the search).

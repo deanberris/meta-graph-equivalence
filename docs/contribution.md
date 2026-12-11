@@ -123,7 +123,7 @@ of this example is not done yet.
 ### 3. Verified kernels, each tied to a theorem (proved and measured)
 
 The kernels in `bench/pia/Bisim.pia` are proved by `piac --verify` to be
-memory safe and free of overflow on every input. There are 990 goals, none
+memory safe and free of overflow on every input. There are 1023 goals, none
 failed. They cover refinement to the fixpoint, the hanging check, the
 layered check (`layered_side`) and the result checker (`check_equitable`). Each Python procedure in `bench/ir.py`
 names the Lean theorem it implements:
@@ -241,11 +241,26 @@ Still open:
   - On 2000 small pairs, every decided one agrees with brute force, and 70
     tie. A value-numbered DAG with 8·10⁵ nodes is decided in 0.57 s,
     including keys, canonical form, traversal and certificate.
+- **Ties** (#45, `MetaGraph/MixedTies.lean`):
+  - Order-aware keys: a mixed signature hashes ordered operands in order
+    and commutative ones as a multiset.
+    `key_invariant_of_mixedWellDefined` proves any such signature invariant
+    on a DAG, so it can be the sort key. The Pia kernel
+    `rank_colours_mixed` computes it within a proved `3n + m` iterations.
+  - Individualisation: `mixedIso_iff_mark` proves that marking one node b
+    of H and trying each node a of G decides isomorphism exactly.
+    `ir.mixed_iso` marks a tied operand and recurses, within a limit on
+    marks and passes.
+  - Measured on the same 2000 pairs: order-aware keys cut the ties from 70
+    to 29, and one mark resolves each of the 29 (40 candidates tried in
+    all). Every pair is now decided and agrees with brute force.
+  - Not claimed: a polynomial bound on the search. It is exponential in
+    the number of marks in the worst case. On a raw 10⁶-node DAG, with
+    many identical leaves, it stops at its pass limit; value numbering
+    first removes every tie (`noTies_of_extensional`). See #47.
 
 Still open:
 
-- #45: ties. One fix is order-aware keys. Genuine symmetry may need
-  individualisation.
 - #33: a proof that the Pia kernels compute their signatures as the Lean
   statements assume.
 
