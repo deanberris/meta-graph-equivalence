@@ -31,7 +31,85 @@ costs the same as building `M`:
 
 Total: **`O(n₁n₂ + m₁m₂ + m₁n₂ + n₁m₂)`**, i.e. linear in `|M|`. This confirms
 your claim that, for bisimulation, finding the equivalence costs no more
-asymptotically than building the meta-graph.
+asymptotically than building the meta-graph. The next subsection shows you
+don't have to build `M` at all.
+
+### Without materialising the meta-graph: `O(|E| + n₁m₂ + n₂m₁)`
+
+Index the counters by *pairs of nodes*, not by meta-edges. This is the trick
+Henzinger–Henzinger–Kopke use for simulation:
+
+```
+c_fwd[a', b] = #{ b' ∈ succ(b) : (a', b') alive }      -- n₁·n₂ counters
+c_bwd[a, b'] = #{ a' ∈ succ(a) : (a', b') alive }
+
+alive := E;  initialise the counters
+when (a', b') dies:
+    for b ∈ pred(b'):  c_fwd[a', b]--;  if it hits 0: kill every alive (a, b) with a ∈ pred(a')
+    for a ∈ pred(a'):  c_bwd[a, b']--;  if it hits 0: kill every alive (a, b) with b ∈ pred(b')
+```
+
+Here `(a, b)` satisfies *forth* iff `c_fwd[a', b] > 0` for every
+`a' ∈ succ(a)`, and *back* is symmetric. Each pair dies at most once and then
+walks one predecessor list. Each counter hits zero at most once and then
+walks one predecessor list. Initialisation is
+`Σ_{(a',b') ∈ E} (indeg a' + indeg b')`. Total:
+
+**`O(|E| + n₁m₂ + n₂m₁)`**
+
+`|M|` can be as large as `m₁m₂`. With `E = ⊤` and out-degree `d`, `|M|` is
+`n₁n₂d²` against `n₁n₂d` here, a saving of a factor of `d`. The meta-graph
+stays the right way to *reason* (`isBisim_iff_isMetaClosed`), but the
+algorithm only needs its projections.
+
+### Getting to `O(m log n)` depends on `E`
+
+**Difunctional `E` (formalised in `MetaGraph/Difunctional.lean`).** Call `E`
+*difunctional* if `E a b`, `E a' b` and `E a' b'` imply `E a b'`.
+`difunctional_iff_exists_labels` shows these are exactly the relations
+`κ₁ a = κ₂ b` for some labellings. They include label equality and every
+equivalence relation. For them:
+
+* `bisimilar_iff_sum`: the greatest bisimulation inside `E` is labelled
+  bisimilarity on `G ⊎ H`, restricted to `V × W`;
+* `bisimilar_equivalence`: that relation is an equivalence, i.e. a
+  partition.
+
+So Paige–Tarjan on `G ⊎ H`, starting from the label partition, decides it in
+**`O(|E| + (n+m) log n)`**. The `|E|` term is only for reading `E`, and is
+`O(n)` when `E` is given by its labels. You reclaim the whole gap.
+
+**General `E`: saturate first (formalised in `MetaGraph/Saturation.lean`).**
+
+1. Partition `V` by identical `E`-rows and `W` by identical `E`-columns, in
+   `O(|E| + n)`.
+2. Refine to a stable partition `P` (Paige–Tarjan, keeping the `V` and `W`
+   blocks apart), in `O(m log n)`. `P`'s blocks are self-bisimulations, and by
+   `saturated_of_le` they saturate `E`.
+3. `bisimilar_saturated`: the greatest bisimulation inside `E` is a union of
+   `P`-block × `P`-block rectangles. `bisimilar_iff_quotient`: it equals the
+   greatest bisimulation between the quotients `G/P` and `H/P` inside the
+   lifted relation.
+4. Run the counter algorithm on the quotients.
+
+Total: **`O(|E| + m log n + |P_V|·m₂/P + |P_W|·m₁/P)`**, where `mᵢ/P` is the
+number of edges in the quotient. This interpolates between the two regimes:
+the more structure `E` has, the smaller `P` is. It is the partition–relation
+pair idea that Ranzato–Tapparo and Gentilini–Piazza–Policriti use for
+simulation.
+
+**What can't be reclaimed.**
+
+* For arbitrary `E`, the greatest bisimulation inside `E` is generally not an
+  equivalence or a partition. In edgeless graphs it is `E` itself. So the
+  output alone can be `Θ(n₁n₂)`, and no partition-based `O(m log n)` bound
+  can hold.
+* When `E` has no repeated rows or columns, `P` is discrete and saturation
+  gains nothing. The bound falls back to `O(|E| + n₁m₂ + n₂m₁)`.
+* One refinement round is two Boolean matrix products, which suggests that
+  `O(nm)` is hard to beat combinatorially. We have **not** established a
+  matching lower bound; the literature on lower bounds for the simulation
+  preorder is where to look.
 
 ### Partition refinement
 
@@ -44,8 +122,8 @@ partition induced by labels:
 
 ### Comparison
 
-* When `m₁ ≈ m₂ ≈ m`, the meta-graph costs `Θ(m²)` against `O(m log n)` for
-  partition refinement. For deciding bisimilarity when `E` is label equality
+* When `m₁ ≈ m₂ ≈ m`, the naive meta-graph fixpoint costs `Θ(m²)`, and the
+  counter algorithm `O(nm)`, against `O(m log n)` for partition refinement. For deciding bisimilarity when `E` is label equality
   (an equivalence relation), partition refinement is strictly better, in both
   time and the size of its output.
 * Where the meta-graph has an edge: **`E` does not have to be an equivalence
@@ -167,9 +245,12 @@ search over bijections.
 
 ## Summary
 
-* **Bisimulation:** the meta-graph runs in time linear in its own size,
-  `O(m₁m₂)`. That is quadratic against Paige–Tarjan's `O(m log n)`, but it
-  works for arbitrary, non-transitive `E`.
+* **Bisimulation:** the naive meta-graph fixpoint is linear in `|M|` (up to
+  `m₁m₂`). The counter algorithm avoids building `M` and gets
+  `O(|E| + n₁m₂ + n₂m₁)` for arbitrary `E`. For difunctional `E` (which
+  includes label equality) the problem *is* partition refinement, at
+  `O(m log n)` (proved reduction). In between, saturating `E` and taking
+  quotients gives `O(|E| + m log n + |P|·m)`.
 * **Isomorphism:** the meta-graph is smaller than the association graph
   (`m₁m₂` against `n₁²n₂²`), but it only gives a filter plus a bijection
   search. It is not a decision procedure. The bijection constraint, not the

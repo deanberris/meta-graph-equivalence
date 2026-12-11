@@ -17,6 +17,8 @@ Given digraphs `G : Digraph V`, `H : Digraph W` and an *equivalence function*
 | `MetaGraph/IsoBisim.lean` | **`iso_iff_bisim_bijective`**: `Nonempty (Iso G H E) ↔ ∃ e : V ≃ W, IsBisim G H E (fun a b => e a = b)`, for **every** `E`; relational form `iso_iff_bisim_bijectiveRel` |
 | `MetaGraph/Counterexample.lean` | self-loop vs 2-cycle: bisimilar under label equality, not isomorphic; **`bijection_cannot_be_dropped`**: two self-loops vs 2-cycle on the *same* node set, everything bisimilar, still not isomorphic |
 | `MetaGraph/Counting.lean` | counting bisimulation (successors matched one-to-one = a perfect matching in the meta-graph); `counting_strictly_finer`; **`iso_iff_countingBisim_bijective`**; `counting_bijection_cannot_be_dropped` |
+| `MetaGraph/Saturation.lean` | **`bisimilar_saturated`**: if self-bisimulations `S`, `T` saturate `E`, the greatest bisimulation inside `E` is a union of blocks; **`bisimilar_iff_quotient`**: it reduces exactly to the quotient graphs |
+| `MetaGraph/Difunctional.lean` | `difunctional_iff_exists_labels`; **`bisimilar_iff_sum`**: for difunctional `E`, bisimilarity inside `E` = labelled bisimilarity on `G ⊎ H` (an equivalence, `bisimilar_equivalence`), i.e. Paige–Tarjan's `O(m log n)` setting |
 | `docs/cost-comparison.md` | meta-graph vs partition refinement (bisimulation) and association graph (isomorphism) |
 
 Takeaway: with `E` held fixed, isomorphism is exactly bisimulation whose
