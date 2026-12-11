@@ -24,7 +24,7 @@ All three decide the greatest bisimulation inside a candidate relation `E`.
     `Bisimilar E'` loses nothing. That theorem uses no axioms;
     `bisimilar_iff_prune_labels` uses `propext` and `Quot.sound`.
 - **Proved in Pia.** Every kernel in `bench/pia/Bisim.pia` passes
-  `piac --verify`, with 1023 goals proved and none failed (the count includes
+  `piac --verify`, with 1105 goals proved and none failed (the count includes
   the `IR_k`, hanging-class and layered-class kernels, and the result checker
   `check_equitable`, and the one-pass DAG kernel `rank_colours`, whose
   cost bound of `3n + m` loop iterations is also proved, and the

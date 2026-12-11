@@ -92,6 +92,9 @@ def lib():
         sig("check_port_iso", ["s"] * 9, ctypes.c_bool)
         sig("topo_sinks_first", ["s"] * 5, ctypes.c_uint32)
         sig("canon_operands", ["s"] * 5, ctypes.c_uint8)
+        sig("find_tie", ["s"] * 4, ctypes.c_uint32)
+        sig("twins", ["s"] * 6 + ["u", "u"], ctypes.c_bool)
+        sig("refine_mixed_round", ["s"] * 6, ctypes.c_bool)
         _lib = L
     return _lib
 

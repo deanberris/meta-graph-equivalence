@@ -75,14 +75,10 @@ Three theorems hold for every shape. All are proved in Lean.
   Lean statement of the part the compiler setting uses, with `sim` as a
   parameter, and the instances tied to verified kernels.
 
-## Not generalised (open)
+## Since then
 
-Tracked in #51:
-
-- the converse of theorem 1 across two graphs (equal collision-free keys
-  imply behavioural equivalence) and its match with each concrete
-  bisimulation;
-- "isomorphism = equivalence + bijection" stated once for shapes;
-- individualisation for any shape;
-- E-aware bisimulation as a shape;
-- one generic refinement kernel with one cost proof.
+`MetaGraph/ShapeEquiv.lean` proves the converse (`behEq_iff_key`), the
+isomorphism theorem for normal forms (`rooted_shapeIso_iff`) and the shape
+with the parameter E (`eShape`). See [findings.md](findings.md). Still
+open, in #53: individualisation for any shape, the link from `eShape` to
+the E-aware bisimulation of `EAware.lean`, and one generic kernel.
