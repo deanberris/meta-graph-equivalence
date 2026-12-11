@@ -8,7 +8,8 @@ For each workload this records:
 
 Isomorphic pairs are permuted copies, so their answer is known. Every other
 decision is checked against an independent reference: a closed-walk
-invariant that certifies non-isomorphism, falling back to networkx VF2++.
+invariant and a BFS-distance invariant, either of which certifies
+non-isomorphism, falling back to networkx VF2++.
 CFI pairs are checked against their known answers instead. The decision is
 used only when a witness was found. Otherwise the graph is reported as
 outside the IR_kmax class this run can certify, and no reference is
@@ -167,6 +168,18 @@ def walk_invariant(gr: nx.Graph) -> list:
     return sorted(zip(labs, *[c.tolist() for c in cols]))
 
 
+def distance_invariant(gr: nx.Graph) -> list:
+    """An isomorphism invariant: the multiset, over nodes, of (label, number
+    of nodes at each BFS distance). Unlike short closed walks, it sees a
+    local change anywhere in the graph."""
+    out = []
+    for v in gr:
+        d = nx.single_source_shortest_path_length(gr, v)
+        hist = np.bincount(np.fromiter(d.values(), dtype=np.int64))
+        out.append((str(gr.nodes[v].get("label", 0)), tuple(hist.tolist())))
+    return sorted(out)
+
+
 def reference(g: nx.Graph, h: nx.Graph) -> bool:
     """Independent reference: different walk invariants certify
     non-isomorphism; otherwise networkx VF2++ (Jüttner–Madarasi 2018) on the
@@ -174,6 +187,8 @@ def reference(g: nx.Graph, h: nx.Graph) -> bool:
     if len(g) != len(h) or g.number_of_edges() != h.number_of_edges():
         return False
     if walk_invariant(g) != walk_invariant(h):
+        return False
+    if distance_invariant(g) != distance_invariant(h):
         return False
     def lab(gr):
         gr = gr.copy()
