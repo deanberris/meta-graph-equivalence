@@ -34,7 +34,16 @@ is a rooted acyclic graph.
   end of the body). No back edge is needed, so the graph stays acyclic.
 - The iteration register is the loop's entry node.
 
-The comparison (`compare`) then uses what is already in the repository:
+There are two questions one can ask, and `regions.py` answers both:
+
+- `equivalent`: do the programs compute the same thing up to sharing?
+  The keys of the two exit nodes are equal. A value computed once and
+  used twice equals the same value computed twice. This is what a
+  hash-consed value graph decides.
+- `compare`: do they match instruction for instruction? This is stricter,
+  and returns the correspondence or the first mismatch.
+
+The comparison (`compare`) uses what is already in the repository:
 
 1. The spelling is a local canonicaliser, so the Pia kernel `canon_rank`
    rewrites it in one pass (`MetaGraph/LocalCanon.lean`).
@@ -63,12 +72,18 @@ Proved in Pia: memory safety and cost bounds of the kernels, including the
 new `rank_users_ported` (at most 2n + m loop iterations). 1304 goals
 prove.
 
+- `translate_rename` (`MetaGraph/Rename.lean`): for straight-line code,
+  renaming locations by an injective map gives the same graph, node for
+  node. This is the "locations disappear" step, for a model of the
+  translation written in Lean.
+
 Not proved:
 
-- The translation from program to graph. It is plain Python. That two
-  programs have isomorphic graphs exactly when they differ by renaming,
-  respelling and group order is an argument from the construction, not a
-  theorem.
+- The translation in `regions.py` itself. It is plain Python, and the Lean
+  model covers neither loops, groups, nor a compiler that reuses one
+  location for two values. That two programs have isomorphic graphs
+  exactly when they differ by renaming, respelling and group order is
+  otherwise an argument from the construction, not a theorem.
 - The mismatch report counts multiplicities; the theorem covers only a key
   that is absent.
 - `ir.canon_py`, the numpy fallback for commutative nodes with more than
@@ -127,6 +142,8 @@ This experiment is a structural check only. See
   interchangeable. Each such pair costs the search a mark and a key pass,
   and past its limit the comparison answers "tie" (never a wrong answer).
   A random program of 2000 instructions did this under one seed.
+- `equivalent` holds for all 600 copies in the test below, and for 233
+  programs in which one value is recomputed, which `compare` rejects.
 - `bench/test_regions.py` checks 600 small random programs against a
   reference search that uses no Pia kernel: all 600 respelled, renamed and
   reordered copies are isomorphic; of 597 single-instruction changes, the

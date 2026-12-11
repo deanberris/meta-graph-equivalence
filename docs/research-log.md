@@ -457,3 +457,22 @@ and files it produced.
     - Two primary sources could not be opened from the session; nine
       entries remain unchecked.
     - New direction: #62.
+36. **Allow the paper hosts and continue the strengthening.**
+    (2026-12-11)
+    - Added `dash.harvard.edu`, `jtristan.github.io`, `dl.acm.org`,
+      `arxiv.org`, `export.arxiv.org` to the environment's allowed hosts.
+    - Read Tristan, Govereau and Morrisett (PLDI 2011) in full, the RVSDG
+      paper and the outerplanar abstract; the ACM site refused the
+      Alpern–Wegman–Zadeck download.
+    → `docs/related-work.md`.
+    - Finding: the equivalence half of the region comparison is their
+      hash-consed value graph on acyclic graphs. The correspondence,
+      first mismatch, multiset groups, acyclic loops and proved cost
+      bounds are what is particular here.
+    - `regions.equivalent`: equality up to sharing, tested on 600 copies
+      and 233 programs with a recomputed value.
+    - Proved: `translate_rename`, renaming locations leaves the graph of
+      a straight-line program unchanged.
+    → `MetaGraph/Rename.lean`.
+    - Not done: baselines (a nauty binding did not build); loops, groups
+      and register reuse in the Lean model of the translation.
