@@ -82,6 +82,8 @@ interface C @abi(c) = sig
     -> (queue : inout mutable [u32]) -> bool
   let check_port_iso : (off1 : [u32]) -> (adj1 : [u32]) -> (src1 : [u32]) -> (init1 : [u64])
     -> (off2 : [u32]) -> (adj2 : [u32]) -> (init2 : [u64]) -> (f : [u32]) -> (g : [u32]) -> bool
+  let topo_sinks_first : (off : [u32]) -> (poff : [u32]) -> (padj : [u32])
+    -> (order : inout mutable [u32]) -> (deg : inout mutable [u32]) -> u32
 end
 
 (** The cell of pair `(a, b)` in a dense `n1 * n2` relation. *)
@@ -1379,3 +1381,63 @@ let check_port_iso (off1 : [u32]) (adj1 : [u32]) (src1 : [u32]) (init1 : [u64])
       x = len f && k = len adj1)
     else false)
   else false
+
+(* ---- Topological order for rank_colours (issue #38) ---- *)
+
+(** A sinks-first topological order (Kahn's algorithm on the reversed edges),
+    for `rank_colours` (#38). `poff`/`padj` are the predecessor lists, from
+    `transpose`. Returns how many nodes it placed in `order`: `len order`
+    exactly when the graph is acyclic. The order is not trusted:
+    `rank_colours` rejects any order in which a successor comes later.
+    Proved: memory safety and at most 3n + m loop iterations on any input. *)
+let topo_sinks_first (off : [u32]) (poff : [u32]) (padj : [u32])
+    (order : inout mutable [u32]) (deg : inout mutable [u32]) : u32
+  costs iterations <= 3 * len order + len padj
+=
+  let n = len order in
+  if n >= max u32 || len off <> n + 1 || len poff <> n + 1 || len deg <> n then 0
+  else (
+    for x in 0 .. n invariant spent iterations <= x do
+      deg.[x] <- (if off.[x] <= off.[x + 1] then off.[x + 1] - off.[x] else 0)
+    done;
+    let tail : mutable usize = 0 in
+    for x in 0 .. n
+      invariant tail <= x
+      invariant spent iterations <= n + x
+    do
+      if deg.[x] = 0 then (
+        order.[tail] <- x;
+        tail <- tail + 1)
+      else ()
+    done;
+    let head : mutable usize = 0 in
+    let used : mutable usize = 0 in
+    while head < tail
+      invariant head <= tail && tail <= n && used <= len padj
+      invariant spent iterations <= 2 * n + head + used
+      decreases n - head
+    do
+      let y = order.[head] in
+      head <- head + 1;
+      if y < n then (
+        let lo = poff.[y] in
+        let hi = poff.[y + 1] in
+        if lo <= hi && hi <= len padj && hi - lo <= len padj - used then (
+          for k in lo .. hi
+            invariant head <= tail && tail <= n
+            invariant spent iterations <= 2 * n + head + used + (k - lo)
+          do
+            let x = padj.[k] in
+            if x < n && deg.[x] > 0 then (
+              deg.[x] <- deg.[x] - 1;
+              if deg.[x] = 0 && tail < n then (
+                order.[tail] <- x;
+                tail <- tail + 1)
+              else ())
+            else ()
+          done;
+          used <- used + (hi - lo))
+        else ())
+      else ()
+    done;
+    tail)
