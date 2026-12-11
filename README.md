@@ -21,7 +21,9 @@ Given digraphs `G : Digraph V`, `H : Digraph W` and an *equivalence function*
 | `MetaGraph/Difunctional.lean` | `difunctional_iff_exists_labels`; **`bisimilar_iff_sum`**: for difunctional `E`, bisimilarity inside `E` = labelled bisimilarity on `G ⊎ H` (an equivalence, `bisimilar_equivalence`), i.e. Paige–Tarjan's `O(m log n)` setting |
 | `MetaGraph/Trees.lean` | **`tree_iso_iff_countingBisimilar`**: rooted out-trees are isomorphic iff their roots are counting bisimilar (no bijection search); `plain_bisim_insufficient_on_trees` |
 | `MetaGraph/Discrete.lean` | the fixpoint decides isomorphism when refinement is discrete (`iso_iff_bijectiveRel_of_functional`); **`iso_iff_exists_individualise`**: the branching step of individualisation–refinement |
+| `MetaGraph/Abstraction.lean` | modal (must/may) block graphs; **`IsModalBisim.map`**: abstraction is sound; **`bisimilar_iff_prune`**: pruning `E` by the abstract verdict loses nothing, and the step recurses (`bisimilar_iff_prune_two_levels`) |
 | `docs/cost-comparison.md` | meta-graph vs partition refinement (bisimulation) and association graph (isomorphism) |
+| `docs/recursive-meta-graphs.md` | recursing up (pairs of pairs) vs down (block hierarchies) for bisimulation inside arbitrary `E` |
 | `docs/iso-in-p.md` | which isomorphism classes this approach puts in P, and the Cai–Fürer–Immerman barrier |
 
 Takeaway: with `E` held fixed, isomorphism is exactly bisimulation whose

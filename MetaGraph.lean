@@ -6,3 +6,4 @@ import MetaGraph.Saturation
 import MetaGraph.Difunctional
 import MetaGraph.Trees
 import MetaGraph.Discrete
+import MetaGraph.Abstraction
