@@ -217,3 +217,31 @@ and files it produced.
     - New directions: #37 (GVN quotient), #38 (one-pass rank refinement
       and a linear Pia kernel), #39 (ordered operands).
     → `MetaGraph/Extensional.lean`.
+23. **Do both #37 and #38.** (2026-12-11)
+    - #37 proved:
+      - `gvn_extensional`: the quotient by bisimilarity is extensional.
+      - `bisimilar_gvn_iff`: passing to the quotient preserves
+        bisimilarity.
+      - `gvn_iso_iff_root_bisimilar`: so two rooted programs have
+        isomorphic GVN normal forms iff their roots are bisimilar.
+    → `MetaGraph/Extensional.lean`.
+    - #38 proved: on graphs with no infinite forward path, a signature
+      colouring (sets of successor colours, or counts of them) computes
+      (counting) bisimilarity in one pass. Each half is stated separately:
+      - well-defined gives no wrong splits, for any hash;
+      - faithful gives no wrong merges.
+      `exists_setSig_colouring` builds the colouring by well-founded
+      recursion.
+    → `MetaGraph/RankRefinement.lean`.
+    - Pia kernel `rank_colours`:
+      - It checks the given order is sinks first and rejects it otherwise.
+      - It has a proved cost bound of `3n + m` iterations, on any input,
+        through a run-time edge budget.
+      - All 722 goals of `Bisim.pia` prove.
+    - `bench/test_rank.py`:
+      - 800 random DAGs: the same partition as the fixpoint, certified by
+        #8.
+      - Invalid orders are rejected.
+      - 10⁶ nodes: 55 ms against 214 ms for the fixpoint.
+      - The Python topological sort (1.5 s) is not yet a kernel.
+    → `bench/pia/Bisim.pia`, `bench/ir.py`.
