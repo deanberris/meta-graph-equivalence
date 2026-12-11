@@ -1,170 +1,222 @@
-# Benchmark: refinement-history pruning
+# Benchmark: refinement-history pruning and E-aware pruning
 
-This page measures the pruning scheme from
-[recursive-meta-graphs.md](recursive-meta-graphs.md) against the plain
-counter algorithm. Both decide the greatest bisimulation inside a candidate
-relation `E`.
+This page compares two pruning schemes against the plain counter algorithm.
+All three decide the greatest bisimulation inside a candidate relation `E`.
 
-## What is proved, what is measured
+- **Refinement-history pruning** comes from
+  [recursive-meta-graphs.md](recursive-meta-graphs.md). It refines G and H by
+  structure alone, then prunes `E` through modal block graphs.
+- **E-aware pruning** is added in this round. Colours come from `E` itself,
+  and the cut needs no abstract solve.
 
-- **Proved in Lean.** The pruning is sound and complete: `bisimilar_iff_prune`
-  and `bisimilar_iff_prune_two_levels` in `MetaGraph/Abstraction.lean`. If a
-  pair is cut because its blocks are not modally bisimilar in a coarser
-  block graph, it is not in the greatest bisimulation. So the pruned run and
-  the unpruned run must return the same relation.
+## What is proved, what is tested, what is measured
+
+- **Proved in Lean.**
+  - *Refinement-history pruning* is sound and complete:
+    `bisimilar_iff_prune` and `bisimilar_iff_prune_two_levels` in
+    `MetaGraph/Abstraction.lean`. Any maps α, β work as the block maps.
+  - *E-aware pruning* is sound and complete: `bisimilar_iff_prune_labels` in
+    `MetaGraph/EAware.lean`. Suppose every pair of `E` has equal labels under
+    some κ₁, κ₂. Then cutting `E` to "same block of the stable partition of
+    G ⊎ H refined from κ" leaves bisimilarity unchanged. Both sides have the
+    same shape, so the cut can be repeated.
+  - It rests on `bisimilar_iff_prune_coarser`: for `E ≤ E'`, cutting `E` to
+    `Bisimilar E'` loses nothing. That theorem uses no axioms;
+    `bisimilar_iff_prune_labels` uses `propext` and `Quot.sound`.
 - **Proved in Pia.** Every kernel in `bench/pia/Bisim.pia` passes
-  `piac --verify`: 236 goals proved and none failed. These goals cover
-  memory safety, absence of overflow, and the index bounds of each CSR
-  walk. They do not prove that the kernels compute bisimilarity. That part
-  is tested, not proved (see below).
-- **Tested.** `bench/test_bisim.py` checks the Pia kernels against the
-  independent Python reference on 300 random instances, and checks the
-  counter algorithm against the naive fixpoint on 400 more. `bench/run.py`
-  asserts on every run that pruned equals unpruned. For `n ≤ 250` it also
-  checks both against the Python reference.
-- **Measured.** Everything below, from one container. Times are the best of
-  3 runs, with `piac 0.1.0+1143.2a71facb34a3` (the latest build) and
-  `cc -O2`. Treat them as indicative only.
+  `piac --verify`, with 278 goals proved and none failed. The goals cover
+  memory safety, absence of overflow and index bounds on *any* input. They
+  do not say that the kernels compute bisimilarity, or that colour
+  refinement reaches the coarsest stable partition. That rests on the
+  partition-refinement literature and on the tests below.
+- **Tested.** `bench/test_bisim.py` runs these checks:
+  - The Pia kernels match an independent Python reference in all five modes,
+    on 300 random instances.
+  - The counter algorithm matches the naive fixpoint on 400 more.
+  - On 300 instances with a difunctional `E` (equal labels), the *first*
+    E-aware cut is already exactly the answer, as the theory predicts.
+  - `bench/run.py` asserts on every run that the pruned result equals the
+    unpruned one. For n ≤ 250 it also checks against the Python reference.
+- **Measured.** Every number below comes from one container. Times are the
+  best of 3 runs, built with `piac 0.1.0+1143.2a71facb34a3` (the latest
+  build) and `cc -O2`. They are indicative only.
 
 ## Set-up
 
 - **Unpruned.** The counter algorithm (`solve_modal` on the concrete
-  graphs). It costs O(|E| + n₁m₂ + n₂m₁) steps.
-- **Pruned.** The steps are:
-  1. Run colour refinement on G ⊎ H and record each round's partition (the
-     *refinement history*).
-  2. At each chosen level, build the must/may block graph and project the
-     current candidates onto block pairs.
-  3. Solve the modal bisimulation on the block graph, then cut every
-     concrete pair whose block pair died.
-  4. Finally, run the counter algorithm on the survivors.
-- **Level choice** (`--mode`):
-  - `all`: every round.
-  - `geometric`: rounds 1, 2, 4, 8, … and the last.
-  - `last`: only the stable partition.
-- **Work** is the count of elementary steps each kernel reports, split by
-  phase:
+  graphs), which costs O(|E| + n₁m₂ + n₂m₁).
+- **History modes** (`all`, `geometric`, `last`):
+  1. Run plain colour refinement on G and on H separately, recording each
+     round.
+  2. At each chosen level, build the must/may block graphs.
+  3. Project the candidates onto block pairs and solve the modal
+     bisimulation there.
+  4. Cut the pairs whose block pair died.
+  5. Run the counter algorithm on the survivors.
+  - `all` uses every round, `geometric` uses rounds 1, 2, 4, … and the last,
+    and `last` uses only the stable partition.
+- **`eaware`:**
+  1. Colour every node of G ⊎ H by its connected component in the bipartite
+     graph of the current candidates (kernel `components`). This is the
+     finest labelling that `E` respects. The argument is short and
+     elementary, but not formalised: if `E a b`, `E a' b` and `E a' b'`, any
+     respected κ must give `a, b, a', b'` the same label.
+  2. Refine to the stable partition of G ⊎ H.
+  3. Keep the candidates whose ends share a block (kernel `cut`).
+  4. Repeat until nothing changes, then run the counter algorithm on the
+     survivors.
+  5. If a round splits no component, the cut would remove nothing, so the
+     loop stops without making it.
+- **`eaware_modal`.** Run `eaware`, then one modal level on the final
+  blocks.
+- **Work** is the count of elementary steps that the kernels report, split
+  by phase:
+  - `ecolour`: the components step;
   - `refine`: colour refinement;
   - `blockgraph`: building the block graphs;
-  - `project`: projecting the candidates and cutting pairs;
+  - `project`: projecting and cutting candidates;
   - `abstract`: the modal solve on block graphs;
   - `concrete`: the final counter run.
-- **Workloads** (seeded; n nodes on each side):
+- **Workloads.** All are seeded, with n nodes on each side.
 
 | workload | G, H | E |
 | --- | --- | --- |
 | `random_top` | independent random digraphs, out-degree 0–4 | ⊤ |
 | `random_e30` | as above | random, density 0.3 |
-| `tolerance` | H is G permuted, with 5% of edges rewired; weights carried over | \|w(a) − w(b)\| ≤ 0.05 |
+| `tolerance` | out-degree 1–4; H is G permuted, with 5% of edges rewired | \|w(a) − w(b)\| ≤ 0.05, weights carried over |
+| `tolerance_copy` | as above, without rewiring | as above |
 | `iso_copy_top` | H is G permuted | ⊤ |
 | `layered_top` | 10-layer DAG; H is a permuted copy with 2% of edges rewired | ⊤ |
 | `tree_top` | random out-tree; H has 2% of its leaves moved, then permuted | ⊤ |
 | `regular_top` | independent 3-out-regular digraphs | ⊤ |
+| `regular_labels` | 3-out-regular G; H is G permuted | equal labels out of 8 (difunctional) |
+| `regular_tolerance` | 3-out-regular G; H is G permuted | \|w(a) − w(b)\| ≤ 0.05 |
 
-The raw rows are in `bench/results/results_{all,geometric,last}.csv`. To
-rerun, use `python3 bench/run.py --mode last` (it needs `piac` on the PATH).
+The raw rows are in `bench/results/results_<mode>.csv`. To rerun, use
+`python3 bench/run.py --mode eaware` (it needs `piac` on the PATH).
 
 ## Results at n = 2000
 
-The *time* and *work* columns are pruned ÷ unpruned, so values below 1 mean
-pruning wins. |M| is the size of the naive meta-graph. *Survive* is the
-fraction of E still a candidate when the final counter run starts.
+Each time column is pruned time ÷ unpruned time, so values below 1 mean the
+pruning wins. The best mode in each row is in bold. *Survive* is the
+fraction of E still a candidate when the final counter run starts. The table
+shows it for `last` and for `eaware`.
 
-| workload | \|E\| | \|M\| | greatest bisim | survive | time `all` | time `geometric` | time `last` | work `last` |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| random_top | 4.0M | 16.1M | 159k | 0.040 | 1.41 | 0.94 | **0.78** | 1.01 |
-| random_e30 | 1.2M | 4.8M | 45k | 0.040 | 2.56 | 1.65 | 1.23 | 1.84 |
-| tolerance | 391k | 2.5M | 0 | 1.000 | 1.29 | 1.02 | 0.92 | 1.00 |
-| iso_copy_top | 4.0M | 16.2M | 162k | 0.040 | 1.28 | 0.93 | **0.77** | 1.02 |
-| layered_top | 4.0M | 13.4M | 180k | 0.045 | 0.57 | 0.24 | **0.11** | 0.20 |
-| tree_top | 4.0M | 4.0M | 834k | 0.209 | 0.92 | 0.60 | **0.35** | 0.45 |
-| regular_top | 4.0M | 36.0M | 4.0M | 1.000 | 1.11 | 1.01 | 0.97 | 1.00 |
+| workload | \|E\| | greatest bisim | unpruned (s) | `all` | `geometric` | `last` | `eaware` | `eaware_modal` | survive `last` | survive `eaware` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| random_top | 4.0M | 159k | 0.222 | 1.21 | 0.98 | 0.81 | **0.13** | 0.21 | 0.040 | 0.040 |
+| random_e30 | 1.2M | 45k | 0.100 | 2.57 | 1.78 | 1.30 | **0.56** | 0.86 | 0.040 | 0.040 |
+| tolerance | 391k | 0 | 0.040 | 1.29 | 1.02 | **1.00** | 1.29 | 1.54 | 1.000 | 1.000 |
+| tolerance_copy | 392k | 2.0k | 0.040 | 1.24 | 1.04 | **1.01** | 1.29 | 1.56 | 1.000 | 1.000 |
+| iso_copy_top | 4.0M | 162k | 0.220 | 1.39 | 1.00 | 0.85 | **0.14** | 0.24 | 0.040 | 0.040 |
+| layered_top | 4.0M | 180k | 0.236 | 0.60 | 0.26 | **0.13** | 0.16 | 0.21 | 0.045 | 0.045 |
+| tree_top | 4.0M | 834k | 0.093 | 1.03 | 0.57 | **0.33** | 0.43 | 0.47 | 0.209 | 0.209 |
+| regular_top | 4.0M | 4.0M | 0.087 | 1.10 | **0.99** | 1.01 | 1.14 | 1.18 | 1.000 | 1.000 |
+| regular_labels | 503k | 2.0k | 0.055 | 1.13 | 0.94 | 0.99 | **0.59** | 1.17 | 1.000 | **0.004** |
+| regular_tolerance | 391k | 2.0k | 0.041 | 1.24 | 1.04 | **1.03** | 1.27 | 1.51 | 1.000 | 1.000 |
 
-The trend with n (see the CSVs): the `last` time ratio on `layered_top`
-goes 0.49 → 0.23 → 0.15 → 0.11 for n = 250, 500, 1000, 2000. On
-`tree_top` it goes 1.15 → 0.62 → 0.45 → 0.35. Pruning wins more as n grows
-on the workloads where it wins at all.
+How the `eaware` time ratio changes with n (250 → 500 → 1000 → 2000):
+- random_top: 0.33 → 0.20 → 0.16 → 0.13
+- layered_top: 0.31 → 0.21 → 0.18 → 0.16
+- tree_top: 0.82 → 0.57 → 0.50 → 0.43
+- regular_labels: 0.78 → 0.53 → 0.48 → 0.59
 
-### Where the work goes (n = 2000, `last`)
+### Where the work goes (n = 2000)
 
-| workload | unpruned | refine | block graph | project | abstract | concrete |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| random_top | 67.3M | 0.2M | 12.6M | 8.0M | 46.1M | 0.8M |
-| random_e30 | 23.5M | 0.2M | 12.6M | 8.0M | 22.2M | 0.3M |
-| layered_top | 63.4M | 0.2M | 2.8M | 8.0M | 0.1M | 1.5M |
-| tree_top | 32.8M | 0.1M | 1.0M | 8.0M | 2.7M | 2.9M |
+| workload | mode | unpruned | ecolour | refine | block graph | project | abstract | concrete |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| random_top | `last` | 67.3M | — | 0.2M | 12.6M | 8.0M | 46.1M | 0.8M |
+| random_top | `eaware` | 67.3M | 16.0M | 0.3M | — | 4.0M | — | 0.8M |
+| random_e30 | `last` | 23.5M | — | 0.2M | 12.6M | 8.0M | 22.2M | 0.3M |
+| random_e30 | `eaware` | 23.5M | 16.0M | 0.2M | — | 4.0M | — | 0.3M |
+| layered_top | `last` | 63.4M | — | 0.2M | 2.8M | 8.0M | 0.1M | 1.5M |
+| layered_top | `eaware` | 63.4M | 16.0M | 0.3M | — | 4.0M | — | 1.5M |
+| regular_labels | `last` | 18.0M | — | 0.02M | — | — | — | 18.0M |
+| regular_labels | `eaware` | 18.0M | 16.0M | 0.1M | — | 4.0M | — | 0.05M |
+| tolerance | `eaware` | 11.4M | 8.0M | 0.02M | — | — | — | 11.4M |
 
-## Findings
+## Findings: E-aware pruning
 
-1. **Pruning removes almost all of the concrete work.** Whenever the history
-   has any structure, the final counter run shrinks by 11–80×. For example,
-   on `random_top` it drops from 67M steps to 0.8M, because 96% of E is cut
-   before it starts. Every non-trivial workload ends with *survive* close to
-   the size of the answer. So the block-graph abstraction is a close
-   over-approximation here.
-2. **The cost moves into the abstraction, so the net gain depends on the
-   size of the block graph.**
-   - When colour refinement leaves few blocks, the abstract solve is
-     nearly free, and pruning wins about 3–10× in time. This holds for
-     `layered_top` (many equivalent nodes within a layer) and for trees.
-   - When refinement almost reaches discrete blocks, the block graph is
-     about as large as G, and solving it costs about as much as what it
-     saves. This holds for random digraphs, where most nodes get their own
-     colour. The step counts then come out about even, and wall time is
-     only 20% better.
-3. **More levels is worse.** `all` loses everywhere except `layered_top`,
-   and `geometric` sits between `all` and `last`. Intermediate levels cut
-   little that the final level does not also cut. Each extra level pays
-   again for a block graph, a projection and a modal solve.
-   - This is consistent with the `bisimilar_iff_prune_two_levels` lemma:
-     one level is enough for soundness, and extra levels only help if they
-     are cheaper than the cuts they make.
-4. **For E = ⊤ (or any difunctional E), the last level is already the
-   answer.**
-   - The stable partition of G ⊎ H is the coarsest bisimulation
-     (`bisimilar_iff_sum_of_difunctional`, `MetaGraph/Difunctional.lean`).
-   - So on these workloads, `last` is O(m log n)-style partition refinement
-     plus verification.
-   - The speed-ups on the ⊤ workloads are the gap described in
-     [cost-comparison.md](cost-comparison.md), now measured.
-5. **On a non-difunctional E, pruning lost on this benchmark.**
-   - On `random_e30`, pruning is 1.2–2.6× slower in every mode. The
-     refinement history ignores E, so it prunes only what the structure of
-     the graphs alone rules out. E has already cut 70% of the pairs, and the
-     abstract solve does not pay for itself.
-   - This matches the conjecture in
-     [recursive-meta-graphs.md](recursive-meta-graphs.md): pruning helps
-     when E is coarse compared with the structural partition.
-6. **There are two adversarial cases.**
-   - `regular_top`: colour refinement cannot split a regular graph, so the
-     history has a single block. Nothing is cut, and the overhead is under
-     1%.
-   - `tolerance`: the 5% rewiring makes the greatest bisimulation empty,
-     but the refinement history does not see the weights, so again nothing
-     is cut.
-   - Both show that the overhead in the worst case stays small with
-     `geometric` or `last`. Under `all`, the dense projection costs up to
-     1.3×.
+1. **The direct cut is as precise as the modal abstraction, and much
+   cheaper.**
+   - Wherever both cut anything, `eaware` leaves *exactly* the same
+     survivors as `last`.
+   - It needs no block graph and no abstract solve. The abstract solve was
+     the cost that sank `last` on random graphs.
+   - On `random_top` and `iso_copy_top`, `eaware` runs at 0.13–0.14× of the
+     unpruned time (about 7× faster), against 0.81–0.85× for `last`. On
+     `random_e30` it is 1.8× faster where `last` was 1.3× slower. The
+     earlier finding that "pruning loses on a non-difunctional E" came from
+     the abstract solve, not from pruning as such.
+2. **When the labels break symmetry, the first cut is the answer.**
+   - On `regular_labels`, structure alone cannot split a regular graph, so
+     `last` cuts nothing.
+   - The label components plus refinement split it at once. Survivors drop
+     to 0.4% of E, which is exactly the answer: 2000 pairs, the
+     permutation. The concrete run falls from 18M steps to 0.05M.
+   - This is the difunctional case of `bisimilar_iff_prune_labels`, and the
+     tests check it on 300 instances.
+3. **Adding a modal level after `eaware` never paid off.** `eaware_modal`
+   cut nothing more on any workload and always cost more. Once E is folded
+   into the colouring, the stable blocks already hold all the information
+   the modal abstraction can extract here.
+4. **E-aware pruning does nothing for tolerance-style E.**
+   - The prediction made in the previous round was wrong. An interval
+     relation |w(a) − w(b)| ≤ t chains every node into one component, and
+     the component labelling is the finest one E respects. So the labels
+     carry no information.
+   - These workloads also have no sinks. Plain colour refinement from one
+     colour then splits nothing either, so nothing is cut. `eaware` pays
+     1.3× for the components step.
+   - Getting anything here would need a non-label method, such as the
+     modal abstraction with E-dependent block maps (sound by
+     `bisimilar_iff_prune`, since any maps work) or the counter algorithm
+     itself.
+5. **Refinement history still wins on layered DAGs and trees.** There `last`
+   is slightly better (0.13 vs 0.16, 0.33 vs 0.43). Refinement leaves few
+   blocks, so the abstract solve is nearly free, and `eaware`'s dense
+   components step (16M steps) dominates. A sparse candidate list would cut
+   that step to O(|E|) in round one and to O(survivors) after.
+
+## Findings: refinement-history pruning (previous round, rerun)
+
+1. **Pruning removes almost all of the concrete work.** Whenever the
+   history has any structure, the final counter run shrinks by 11–80×. On
+   `random_top` it drops from 67M steps to 0.8M.
+2. **The cost moves into the abstraction.**
+   - With few blocks the abstraction is cheap, and `last` wins 3–8×
+     (`layered_top`, `tree_top`).
+   - With nearly discrete blocks the block graph is about as large as G, and
+     `last` is only about 20% faster (random graphs).
+3. **Fewer levels is better.** `all` loses on almost every workload, and
+   `geometric` sits between `all` and `last`.
+4. **Adversarial cases cost little.** On the regular and tolerance workloads
+   nothing is cut, and `last` and `geometric` cost within a few percent of
+   the unpruned run.
 
 ## Known limitations of this benchmark
 
-- **Dense projection.** `project` and `prune` sweep all n₁·n₂ pairs, which
-  is 8M steps per level at n = 2000, whatever the number of candidates. A
-  sparse candidate list would cost O(|candidates|). That matters most for a
-  sparse E like `tolerance`.
-- **Plain colour refinement.** The refinement is a signature-hashing
-  version, O((n + m) · rounds). It is not Paige–Tarjan's
-  O(m log n).
-- **Single-threaded, one machine, small n.** Results come from one machine
-  at n ≤ 2000, with no attempt to control CPU frequency.
-- **Synthetic workloads.** None are real-world graphs.
+- **Dense relations.**
+  - `project`, `prune` and `cut` sweep all n₁·n₂ pairs, which is 4M steps
+    per pass at n = 2000.
+  - `components` scans a full row or column for every node, which is
+    2·n₁·n₂ steps per round.
+  - A sparse candidate list would make these O(|candidates|). That is the
+    main overhead left in `eaware`, and all of its cost on the tolerance
+    workloads.
+- **Plain colour refinement.** It is signature hashing, costing
+  O((n + m) · rounds), not Paige–Tarjan's O(m log n). Signatures are 64-bit
+  hashes. A collision would merge blocks, which keeps the cut sound but
+  could weaken it.
+- **One machine, single-threaded, n ≤ 2000, synthetic workloads.**
 
 ## Possible next steps
 
-- **E-aware refinement.** Refine G ⊎ H with E's difunctional closure as the
-  initial colouring, so the history can see weights and labels. This would
-  address finding 5 and the `tolerance` case.
-- **Sparse candidates.** Project only the surviving pairs (see the
-  limitations above).
-- **An adaptive stopping rule.** Skip a level unless its block count is
-  well below n.
+- **Sparse candidates.** Store E as a CSR list, so that `components` and
+  `cut` cost O(|E|) and then O(survivors).
+- **A dispatch rule.** Use `eaware` when E has more than one component or
+  the graphs have sinks. Otherwise use `last`, or skip pruning altogether.
+  Both conditions are cheap to test.
+- **Tolerance-style E.** Try E-dependent block maps in the modal abstraction
+  (for example, bucket weights by ⌊w/t⌋). That is sound for any maps, but it
+  is untested whether it cuts enough to pay.

@@ -34,3 +34,10 @@ and files it produced.
 8. **Use the latest Pia compiler and REPL builds, not the 0.1.0 release.**
    → built with `piac 0.1.0+1143.2a71facb34a3`; findings in
    `docs/benchmark.md` and `bench/results/` (PR #2).
+9. **Try E-aware refinement.** Colour G ⊎ H by the connected components of
+   E, refine, and cut to same-block pairs, iterated. This is about 7× faster
+   than unpruned on E = ⊤ and 1.8× on a random E, and exact on label E. It
+   does nothing for interval (tolerance) E, which disproves the prediction
+   made in entry 8's write-up.
+   → `MetaGraph/EAware.lean`, `bench/pia/Bisim.pia` (`components`, `cut`),
+   `docs/benchmark.md` (PR #2).

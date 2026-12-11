@@ -283,7 +283,13 @@ def solve_eaware(g: CSR, h: CSR, e: np.ndarray, modal: bool = False) -> Pruned:
     blk = None
     while True:
         col, k = e_components(g, h, cur, work)
-        blk = refinement_history(sg, work, col, k)[-1]
+        hist = refinement_history(sg, work, col, k)
+        blk = hist[-1]
+        if len(hist) == 1:
+            # Refinement split no component, so every candidate keeps its
+            # colour and the cut would remove nothing.
+            sizes.append(prev)
+            break
         work.add("project", lib().cut(U32(g.n), U32(h.n), *sl(cur), *sl(blk)))
         c = int(lib().count_true(*sl(cur)))
         sizes.append(c)

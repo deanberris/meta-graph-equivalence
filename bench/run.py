@@ -84,6 +84,45 @@ def w_tolerance(rng, n):
     return g, h, e
 
 
+def w_tolerance_copy(rng, n):
+    """As `tolerance`, but H is an exact permuted copy, so the answer is non-empty."""
+    g = rand_succ(rng, n, 1, 4)
+    perm = list(range(n))
+    rng.shuffle(perm)
+    h = permute(g, perm)
+    wg = np.array([rng.random() for _ in range(n)])
+    wh = np.empty(n)
+    wh[perm] = wg
+    e = (np.abs(wg[:, None] - wh[None, :]) <= 0.05).reshape(-1)
+    return g, h, e
+
+
+def regular_copy(rng, n):
+    g = [sorted(rng.sample(range(n), 3)) for _ in range(n)]
+    perm = list(range(n))
+    rng.shuffle(perm)
+    return g, permute(g, perm), perm
+
+
+def w_regular_labels(rng, n):
+    """3-out-regular G, H a permuted copy, E = equal labels from 8 (difunctional).
+    Structure alone cannot split a regular graph; the labels can."""
+    g, h, perm = regular_copy(rng, n)
+    lg = np.array([rng.randrange(8) for _ in range(n)])
+    lh = np.empty(n, dtype=lg.dtype)
+    lh[perm] = lg
+    return g, h, (lg[:, None] == lh[None, :]).reshape(-1)
+
+
+def w_regular_tolerance(rng, n):
+    """3-out-regular copy with a weight tolerance E (not difunctional)."""
+    g, h, perm = regular_copy(rng, n)
+    wg = np.array([rng.random() for _ in range(n)])
+    wh = np.empty(n)
+    wh[perm] = wg
+    return g, h, (np.abs(wg[:, None] - wh[None, :]) <= 0.05).reshape(-1)
+
+
 def w_iso_copy_top(rng, n):
     g = rand_succ(rng, n, 0, 4)
     perm = list(range(n))
@@ -143,10 +182,13 @@ WORKLOADS = {
     "random_top": w_random_top,
     "random_e30": w_random_e30,
     "tolerance": w_tolerance,
+    "tolerance_copy": w_tolerance_copy,
     "iso_copy_top": w_iso_copy_top,
     "layered_top": w_layered,
     "tree_top": w_tree,
     "regular_top": w_regular_top,
+    "regular_labels": w_regular_labels,
+    "regular_tolerance": w_regular_tolerance,
 }
 
 
@@ -184,7 +226,7 @@ def run_one(name, n, seed, mode, repeat):
     t_pr, pr = float("inf"), None
     for _ in range(repeat):
         t0 = time.perf_counter()
-        p = P.solve_pruned(G, H, e, mode)
+        p = P.solve_mode(G, H, e, mode)
         t_pr = min(t_pr, time.perf_counter() - t0)
         pr = p
     assert (pr.result == base[0]).all(), f"pruned != unpruned on {name} n={n}"
@@ -209,6 +251,7 @@ def run_one(name, n, seed, mode, repeat):
         "work_base": base[1].total,
         "work_pruned": pr.work.total,
         "work_ratio": round(pr.work.total / base[1].total, 3) if base[1].total else 0.0,
+        "pruned_ecolour": phases.get("ecolour", 0),
         "pruned_refine": phases.get("refine", 0),
         "pruned_blockgraph": phases.get("blockgraph", 0),
         "pruned_project": phases.get("project", 0),
@@ -223,7 +266,7 @@ def run_one(name, n, seed, mode, repeat):
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--sizes", default="250,500,1000,2000")
-    ap.add_argument("--mode", default="geometric", choices=["all", "geometric", "last"])
+    ap.add_argument("--mode", default="geometric", choices=["all", "geometric", "last", "eaware", "eaware_modal"])
     ap.add_argument("--repeat", type=int, default=3)
     ap.add_argument("--workloads", default=",".join(WORKLOADS))
     ap.add_argument("--out", default=None)
