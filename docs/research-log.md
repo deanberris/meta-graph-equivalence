@@ -330,3 +330,18 @@ and files it produced.
       - A raw 10⁶-node DAG still stops at the pass limit; the value-numbered
         form decides in 0.64 s.
     - New direction: #47 (bound or prune the search).
+28. **Work on #47: bound or prune the tie search.** (2026-12-11)
+    - Proved: mixed isomorphisms compose and invert; candidates in one
+      automorphism orbit are interchangeable (`mark_of_automorphism`); with
+      keys that separate orbits the search never backtracks
+      (`mixedIso_iff_mark_of_orbit`); keys refined over a node's users are
+      invariant (`key_invariant_of_downWellDefined`).
+    → `MetaGraph/MixedSearch.lean`.
+    - `ir.mixed_keys(updown=1)`: a counting pass over the transpose, then
+      another order-aware pass. Used only after a tie.
+    - `bench/test_mixed.py`:
+      - small pairs needing a mark: 29 → 12;
+      - 300 DAGs with duplicated values: pairs needing a mark 153 → 44,
+        candidates tried 857 → 58, backtracking isomorphic pairs 117 → 1.
+    - Not done: a class proved to have the orbit property, and order-aware
+      keys on cyclic graphs. New direction: #49.

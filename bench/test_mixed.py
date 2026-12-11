@@ -75,10 +75,76 @@ def perturb(rng, succ, lab):
     return succ, lab
 
 
+def unshare(rng, succ, lab, k):
+    """Clone k random non-root nodes and move some of their uses to the
+    clone: distinct nodes that compute the same value, as when common
+    subexpressions are merged only within a block."""
+    succ = [list(s) for s in succ]
+    lab = list(lab)
+    for _ in range(k):
+        x = int(rng.integers(1, len(succ)))
+        succ.append(list(succ[x]))
+        lab.append(lab[x])
+        uses = [(p, i) for p in range(len(succ) - 1) for i, y in enumerate(succ[p]) if y == x]
+        for p, i in uses:
+            if rng.integers(0, 2):
+                succ[p][i] = len(succ) - 1
+    return succ, np.array(lab, dtype=np.uint64)
+
+
+def reachable(succ, lab):
+    """Drop nodes the root does not reach (root stays node 0)."""
+    seen, stack = {0: 0}, [0]
+    while stack:
+        for y in succ[stack.pop()]:
+            if y not in seen:
+                seen[y] = len(seen)
+                stack.append(y)
+    inv = sorted(seen, key=seen.get)
+    return [[seen[y] for y in succ[x]] for x in inv], lab[inv]
+
+
+def unshared(rng):
+    """Medium DAGs with duplicated values: too big for brute force, but a
+    shuffled copy must be found isomorphic (the map is certified), and a
+    perturbed copy must agree whichever keys are used."""
+    out = {}
+    for updown in (0, 1):
+        r2 = np.random.default_rng(7)
+        res = {"iso": 0, "not": 0, "tie": 0}
+        hist, tries, back, passes = {}, 0, 0, 0
+        for t in range(300):
+            n = int(r2.integers(20, 120))
+            s1 = random_rooted(r2, n, acyclic=True)
+            l1 = r2.integers(0, 4, n).astype(np.uint64)
+            s1, l1 = reachable(*unshare(r2, s1, l1, n // 3))
+            s2, l2 = copy(r2, s1, l1)
+            if t % 4 == 0:
+                s2, l2 = perturb(r2, s2, l2)
+            st = {}
+            v, _ = ir.mixed_iso(CSR.of_lists(s1), l1, 0, CSR.of_lists(s2), l2, 0, COMM,
+                                max_marks=64, max_passes=4000, updown=updown, stats=st)
+            if t % 4:
+                assert v == "iso", (t, v, updown)
+            res[v] += 1
+            m = st.get("marks", 0)
+            hist[m] = hist.get(m, 0) + 1
+            tries += st.get("tries", 0)
+            passes += st["passes"]
+            back += v == "iso" and st.get("tries", 0) > m
+        print(f"  unshared DAGs (20-160 nodes, a third of the values duplicated), keys over "
+              f"users {'on' if updown else 'off'}: {res}; marks needed: "
+              f"{dict(sorted(hist.items()))}; candidates tried: {tries}; passes: {passes}; "
+              f"isomorphic pairs that backtracked: {back}")
+        out[updown] = res
+    assert out[0] == out[1]
+
+
 def main():
     rng = np.random.default_rng(42)
     stats = {"iso": 0, "not": 0, "tie": 0}
     marks = {}
+    marks0 = {}
     old_ties = 0
     tries = 0
     for t in range(2000):
@@ -94,12 +160,19 @@ def main():
         stats[verdict] += 1
         marks[st.get("marks", 0)] = marks.get(st.get("marks", 0), 0) + 1
         tries += st.get("tries", 0)
-        old_ties += ir.mixed_iso(g1, l1, 0, g2, l2, 0, COMM, max_marks=0)[0] == "tie"
+        old_ties += st.get("tied_up", False)
         if verdict != "tie":
             assert (verdict == "iso") == brute(s1, l1, s2, l2), (t, verdict)
+        # the search without the keys over users must give the same answer
+        st0 = {}
+        v0, _ = ir.mixed_iso(g1, l1, 0, g2, l2, 0, COMM, updown=0, stats=st0)
+        assert v0 == verdict, (t, v0, verdict)
+        marks0[st0.get("marks", 0)] = marks0.get(st0.get("marks", 0), 0) + 1
     print(f"ok: 2000 rooted mixed pairs agree with brute force: {stats}")
-    print(f"  ties with order-aware keys and no marks: {old_ties}; "
-          f"pairs by marks needed: {dict(sorted(marks.items()))}; candidates tried: {tries}")
+    print(f"  ties with order-aware keys alone: {old_ties}; pairs by marks needed, "
+          f"keys over users off: {dict(sorted(marks0.items()))}, on: {dict(sorted(marks.items()))}; "
+          f"candidates tried: {tries}")
+    unshared(rng)
 
     n = 1_000_000
     succ = random_rooted(rng, n, acyclic=True)

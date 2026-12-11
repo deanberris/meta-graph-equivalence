@@ -274,16 +274,28 @@ def rank_colours_mixed(g: CSR, init: np.ndarray, comm: np.ndarray,
 
 
 def mixed_keys(g1: CSR, lab1: np.ndarray, comm1: np.ndarray,
-               g2: CSR, lab2: np.ndarray, comm2: np.ndarray) -> np.ndarray:
+               g2: CSR, lab2: np.ndarray, comm2: np.ndarray, updown: int = 0) -> np.ndarray:
     """Keys every mixed isomorphism preserves: the order-aware colouring of
     the union (`key_invariant_of_mixedWellDefined`) when it is acyclic, else
-    the stable counting colouring (`invariant_keys`)."""
+    the stable counting colouring (`invariant_keys`).
+
+    With `updown` rounds (#47), each round refines the keys by a pass over
+    the users (the counting pass `rank_colours` on the transpose, invariant
+    by `key_invariant_of_downWellDefined`), then by another order-aware pass
+    with those keys as labels (`MixedIso.relabel`)."""
     u = union(g1, g2)
     lab = np.concatenate([lab1, lab2]).astype(np.uint64)
     order = topo_order(u)
     if order is not None:
-        col = rank_colours_mixed(u, lab, np.concatenate([comm1, comm2]).astype(np.uint8), order)
+        comm = np.concatenate([comm1, comm2]).astype(np.uint8)
+        col = rank_colours_mixed(u, lab, comm, order)
         if col is not None:
+            if updown:
+                rev = P.transpose(u, P.Work(), "keys")
+                back = np.ascontiguousarray(order[::-1])
+                for _ in range(updown):
+                    down = rank_colours(rev, col, back)
+                    col = rank_colours_mixed(u, down, comm, order)
             return col
     blk, _ = stable(u, lab, Count())
     return blk.astype(np.uint64)
@@ -321,6 +333,15 @@ def _mixed(g1, lab1, comm1, r, g2, lab2, comm2, s, depth, max_marks, stats):
     c2, st2 = canon(g2, comm2, k2)
     if st1 == 2 or st2 == 2:
         raise ValueError("malformed graph or a commutative node with more than 64 operands")
+    if st2 == 1 and depth == 0:
+        stats["tied_up"] = True
+    if st2 == 1 and stats["updown"]:             # sharper keys: look at the users too (#47)
+        key = mixed_keys(g1, lab1, comm1, g2, lab2, comm2, updown=stats["updown"])
+        k1, k2 = key[: g1.n], key[g1.n:]
+        if k1[r] != k2[s]:
+            return "not", None
+        c1, st1 = canon(g1, comm1, k1)
+        c2, st2 = canon(g2, comm2, k2)
     if st2 == 0:
         for g, c in ((g1, c1), (g2, c2)):        # the canonical form permutes operands only
             src = np.repeat(np.arange(g.n, dtype=np.uint64),
@@ -354,12 +375,13 @@ def _mixed(g1, lab1, comm1, r, g2, lab2, comm2, s, depth, max_marks, stats):
 
 def mixed_iso(g1: CSR, lab1: np.ndarray, r: int, g2: CSR, lab2: np.ndarray, s: int,
               comm_labels, max_marks: int = 8, max_passes: int = 64,
-              stats: dict | None = None) -> tuple[str, np.ndarray | None]:
+              updown: int = 1, stats: dict | None = None) -> tuple[str, np.ndarray | None]:
     """Rooted isomorphism with mixed operands (#42, #45). Nodes whose label is
     in `comm_labels` take their operands as a multiset, the others in order.
 
     Keys are order-aware (`rank_colours_mixed`), so `sub x y` and `sub y x`
-    differ. When a commutative node of H still has two distinct operands
+    differ. On a tie the keys are refined by `updown` rounds over the users
+    (#47). When a commutative node of H still has two distinct operands
     with equal keys, one of them is individualised (`mixedIso_iff_mark`) and
     the search recurses, up to `max_marks` deep and `max_passes` passes in
     all. Returns ("iso", f), ("not", None), or ("tie", None) if a limit was
@@ -377,6 +399,7 @@ def mixed_iso(g1: CSR, lab1: np.ndarray, r: int, g2: CSR, lab2: np.ndarray, s: i
     comm2 = np.isin(lab2, cs).astype(np.uint8)
     stats = stats if stats is not None else {}
     stats["budget"] = max_passes
+    stats["updown"] = updown
     return _mixed(g1, lab1, comm1, r, g2, lab2, comm2, s, 0, max_marks, stats)
 
 
