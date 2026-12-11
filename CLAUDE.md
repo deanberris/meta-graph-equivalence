@@ -6,6 +6,10 @@
 - **Record the prompting direction.** Start each commit message body with a
   `Direction:` line that paraphrases the user request driving the change. Also
   append a dated entry to `docs/research-log.md` for each new direction.
+- **Track future directions as GitHub issues.** Every potential direction
+  (a "next step", open question or conjecture to test) gets an issue with
+  the `direction` label. Docs link to the issue rather than keeping their own
+  to-do lists; close the issue from the commit or PR that settles it.
 - **License:** Apache-2.0 (confirmed by the repository owner). Do not change
   it.
 - **Proofs:** `lake build` must pass with no `sorry`. Check new headline

@@ -125,10 +125,13 @@ Then:
 
 ## Possible next steps
 
+Tracked as GitHub issues with the `direction` label.
+
 1. Formalise the k-level tower as an induction, generalising
-   `bisimilar_iff_prune_two_levels`.
+   `bisimilar_iff_prune_two_levels` (#9).
 2. Prove that when `α` is a stable partition, `must` and `may` coincide on
    nonempty blocks, so the pruning is exact. This connects
-   `Abstraction.lean` to `Saturation.lean`.
+   `Abstraction.lean` to `Saturation.lean` (#10).
 3. Benchmark it: implement the counter algorithm with refinement-history
-   pruning, and measure the surviving fraction of `E` on real graph pairs.
+   pruning, and measure the surviving fraction of `E`. Done on synthetic
+   workloads in `docs/benchmark.md`; real graph pairs remain (#6).

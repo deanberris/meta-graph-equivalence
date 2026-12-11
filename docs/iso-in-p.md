@@ -117,14 +117,16 @@ branching or higher dimension, is necessary.
 
 ## Proposed next formal steps
 
+Tracked as GitHub issues with the `direction` label.
+
 1. **Unrooted trees.** Every tree has a centre of 1 or 2 nodes, and
    isomorphisms preserve centres. Try the `≤ 4` centre pairs as roots, giving
-   unrooted tree isomorphism with only `O(1)` branching.
+   unrooted tree isomorphism with only `O(1)` branching (#12).
 2. **Forests.** `CB` plus a `CB`-respecting bijection between the roots.
-   Within each class this is a counting condition, so no search is needed.
+   Within each class this is a counting condition, so no search is needed (#13).
 3. **k-dimensional meta-graph.** Define it, prove soundness (iso ⇒ k-CB) and
    show that the k = 1 case agrees with `CountingBisimilar`. This gives the
-   formal framework for the table above.
+   formal framework for the table above (#14).
 4. **A formal CFI instance at k = 1.** We already have a 1-regular example.
    The next step is a 3-regular pair that 1-WL cannot separate, as a step
-   toward the general construction.
+   toward the general construction (#15).

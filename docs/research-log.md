@@ -41,3 +41,8 @@ and files it produced.
    made in entry 8's write-up.
    → `MetaGraph/EAware.lean`, `bench/pia/Bisim.pia` (`components`, `cut`),
    `docs/benchmark.md` (PR #2).
+10. **Always commit and push as we go; use issues to track future potential
+    directions.** New `CLAUDE.md` rule. Issues #3–#15 (label `direction`)
+    cover the open steps from `docs/benchmark.md`,
+    `docs/recursive-meta-graphs.md` and `docs/iso-in-p.md`, and those docs
+    link to them.

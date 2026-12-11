@@ -208,15 +208,19 @@ How the `eaware` time ratio changes with n (250 → 500 → 1000 → 2000):
   O((n + m) · rounds), not Paige–Tarjan's O(m log n). Signatures are 64-bit
   hashes. A collision would merge blocks, which keeps the cut sound but
   could weaken it.
-- **One machine, single-threaded, n ≤ 2000, synthetic workloads.**
+- **One machine, single-threaded, n ≤ 2000, synthetic workloads.** Real graph
+  pairs: #6. Paige–Tarjan and counting refinement: #7. Proving the kernels
+  correct, not just memory safe: #8.
 
 ## Possible next steps
 
-- **Sparse candidates.** Store E as a CSR list, so that `components` and
+Each is tracked as a GitHub issue with the `direction` label.
+
+- **Sparse candidates** (#3). Store E as a CSR list, so that `components` and
   `cut` cost O(|E|) and then O(survivors).
-- **A dispatch rule.** Use `eaware` when E has more than one component or
+- **A dispatch rule** (#4). Use `eaware` when E has more than one component or
   the graphs have sinks. Otherwise use `last`, or skip pruning altogether.
   Both conditions are cheap to test.
-- **Tolerance-style E.** Try E-dependent block maps in the modal abstraction
+- **Tolerance-style E** (#5). Try E-dependent block maps in the modal abstraction
   (for example, bucket weights by ⌊w/t⌋). That is sound for any maps, but it
   is untested whether it cuts enough to pay.
