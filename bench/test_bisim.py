@@ -1,0 +1,40 @@
+"""Cross-checks: counter algorithm == naive fixpoint; pruning never changes the answer."""
+
+import random
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+from bisim import Graph, Work, solve_concrete, solve_naive, solve_pruned  # noqa: E402
+
+
+def rand_graph(rng: random.Random, n: int, maxdeg: int) -> Graph:
+    return Graph(n, [sorted(set(rng.randrange(n) for _ in range(rng.randint(0, maxdeg)))) for _ in range(n)])
+
+
+def rand_rel(rng: random.Random, n1: int, n2: int, p: float):
+    return [{b for b in range(n2) if rng.random() < p} for _ in range(n1)]
+
+
+def main() -> None:
+    rng = random.Random(12345)
+    trials = 0
+    for _ in range(400):
+        n1, n2 = rng.randint(1, 9), rng.randint(1, 9)
+        g, h = rand_graph(rng, n1, 3), rand_graph(rng, n2, 3)
+        e = rand_rel(rng, n1, n2, rng.choice([0.3, 0.7, 1.0]))
+        ref = solve_naive(g, h, e)
+        got = solve_concrete(g, h, e, Work())
+        assert got == ref, (g, h, e, got, ref)
+        for mode in ("all", "geometric", "last"):
+            pr = solve_pruned(g, h, e, mode)
+            # The final solve runs on the pruned candidates only, so equality
+            # with the baseline also shows that no truly bisimilar pair was pruned.
+            assert pr.result == ref, (mode, g, h, e)
+        trials += 1
+    print(f"ok: {trials} random instances, counter == naive, pruned == baseline (3 modes)")
+
+
+if __name__ == "__main__":
+    main()
