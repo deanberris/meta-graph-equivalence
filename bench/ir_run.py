@@ -6,9 +6,11 @@ For each workload this records:
 - the decision for an isomorphic copy and for a non-isomorphic perturbation of G;
 - the time and step counts.
 
-Every decision is checked against networkx (VF2), which is an independent
-reference. The decision is used only when a witness was found. Otherwise the
-graph is reported as outside the IR_kmax class this run can certify.
+Every decision is checked against networkx (VF2), an independent reference.
+CFI pairs are checked against their known answers instead. The decision is
+used only when a witness was found. Otherwise the graph is reported as
+outside the IR_kmax class this run can certify, and no reference is
+computed.
 
 Usage: python3 bench/ir_run.py [--sizes 50,100,200,400,800] [--kmax 4]
 """
@@ -107,7 +109,7 @@ def reference(g: nx.Graph, h: nx.Graph) -> bool:
     return nx.is_isomorphic(g, h, node_match=lambda x, y: x.get("label", 0) == y.get("label", 0))
 
 
-def run_case(g: nx.Graph, h: nx.Graph, kmax: int, check: bool) -> dict:
+def run_case(g: nx.Graph, h: nx.Graph, kmax: int, check: bool, truth: bool | None = None) -> dict:
     table: dict = {}
     og, oh = list(g.nodes), list(h.nodes)
     G, H = to_csr(g, og), to_csr(h, oh)
@@ -118,7 +120,10 @@ def run_case(g: nx.Graph, h: nx.Graph, kmax: int, check: bool) -> dict:
     t1 = time.perf_counter()
     ans = ir.decide(G, H, lg, lh, w, c) if w is not None else None
     t2 = time.perf_counter()
-    ref = reference(g, h) if check else None
+    if truth is not None:
+        ref = truth
+    else:
+        ref = reference(g, h) if (check and ans is not None) else None
     if ans is not None and ref is not None:
         assert ans == ref, "decision disagrees with networkx"
     return {"k": len(w) if w is not None else "", "answer": ans, "reference": ref,
@@ -142,7 +147,10 @@ def main() -> None:
                 rng = random.Random(hash((name, n, t)) & 0xFFFFFFFF)
                 g, hi, hn = workload(name, n, rng)
                 for kind, h in (("iso", hi), ("perturbed", hn)):
-                    r = run_case(g, h, args.kmax, len(g) <= args.check_max)
+                    # CFI pairs have known answers: a permuted copy is isomorphic,
+                    # and the twisted graph is not (Cai–Fürer–Immerman 1992).
+                    truth = (kind == "iso") if name == "cfi" else None
+                    r = run_case(g, h, args.kmax, len(g) <= args.check_max, truth)
                     rows.append({"workload": name, "n": len(g), "m": g.number_of_edges(), "trial": t,
                                  "pair": kind, **r})
             sub = [r for r in rows if r["workload"] == name and r["n"] == len(g)]

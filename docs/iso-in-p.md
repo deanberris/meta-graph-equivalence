@@ -90,7 +90,8 @@ colour refinement is already discrete.
 3. Answer "isomorphic" iff some `bs` makes the stable colouring of `G ⊎ H` a
    bijection.
 
-The total is `O(n^k)` refinements. Each refinement is
+The total is `O(n^k)` refinements, each of at most `|V|·|W|` rounds
+(proved). Each refinement is
 `O((n + m) log n)` with a Paige–Tarjan-style implementation (cited), or
 `O((n + m) · rounds)` with the hashing rounds used in `bench/`.
 
@@ -101,11 +102,21 @@ The total is `O(n^k)` refinements. Each refinement is
     (`countingBisimilar_iff_sum`);
   - that individualising is a relabelling (`individualise_labelRel`), which
     is what the code implements.
+  - that the meta-graph refinement terminates and is exact, with a proved
+    round bound (`countingBisimilar_iff_cbIter`, `MetaGraph/Refinement.lean`).
+    The round `R_{i+1}(a,b) = R_i(a,b) ∧ ∃ bijection succ a ≃ succ b
+    inside R_i`, started from `E`, reaches counting bisimilarity after at
+    most `|V|·|W|` rounds.
 - *Cited, not formalised*:
-  - the stable counting refinement of a single labelled graph computes
-    counting bisimilarity, which is the correctness of colour refinement
-    (the coarsest equitable partition);
-  - the running-time bounds.
+  - each round is polynomial (bipartite perfect matching; when `E` is an
+    equivalence, comparing multisets of successor classes);
+  - the hashing colour refinement in `bench/` implements those rounds. It
+    compares multisets through 64-bit hashes, so a collision could merge
+    classes. That would only make the colouring coarser, and the final
+    bijection check would still be sound;
+  - the overall running times. (Part of #18 remains: formalising the
+    equivalence between multisets and bijections, which links colour
+    refinement to `cbStep`.)
 - *Tested*:
   - `bench/ir.py` agrees with brute-force isomorphism on 600 small labelled
     digraph pairs (`bench/test_ir.py`);
