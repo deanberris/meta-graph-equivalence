@@ -25,6 +25,23 @@ interface C @abi(c) = sig
     -> (alive : inout mutable [bool]) -> (cf : inout mutable [u32])
     -> (cb : inout mutable [u32]) -> (qa : inout mutable [u32])
     -> (qb : inout mutable [u32]) -> u64
+  let block_counts : (n : u32) -> (nb : u32) -> (off : [u32]) -> (adj : [u32])
+    -> (blk : [u32]) -> (stamp : inout mutable [u32]) -> (cnt : inout mutable [u32])
+    -> (size : inout mutable [u32]) -> u64
+  let modal_masks : (nb : u32) -> (cnt : [u32]) -> (size : [u32])
+    -> (must : inout mutable [bool]) -> (may : inout mutable [bool]) -> u64
+  let count_true : (xs : [bool]) -> u64
+  let csr_from_mask : (nb : u32) -> (mask : [bool]) -> (off : inout mutable [u32])
+    -> (adj : inout mutable [u32]) -> u64
+  let refine_signatures : (n : u32) -> (off : [u32]) -> (adj : [u32]) -> (blk : [u32])
+    -> (stamp : inout mutable [u32]) -> (sgn : inout mutable [u64]) -> u64
+  let renumber : (sgn : [u64]) -> (keys : inout mutable [u64]) -> (ids : inout mutable [u32])
+    -> (used : inout mutable [bool]) -> (blk : inout mutable [u32])
+    -> (stats : inout mutable [u64]) -> u32
+  let project : (n1 : u32) -> (n2 : u32) -> (k2 : u32) -> (cur : [bool]) -> (bg : [u32])
+    -> (bh : [u32]) -> (abs : inout mutable [bool]) -> u64
+  let prune : (n1 : u32) -> (n2 : u32) -> (k2 : u32) -> (cur : inout mutable [bool])
+    -> (bg : [u32]) -> (bh : [u32]) -> (abs : [bool]) -> u64
 end
 
 (** The cell of pair `(a, b)` in a dense `n1 * n2` relation. *)
@@ -261,5 +278,206 @@ let solve_modal (n1 : u32) (n2 : u32)
         done
       else ())
     else ()
+  done;
+  w
+
+(** The block graph's counts under the block map `blk` (`nb` blocks):
+    `size.[p]` is the number of nodes in block `p`, and `cnt.[p * nb + q]` the
+    number of them with a successor in block `q`. `stamp` needs `nb` cells. *)
+let block_counts (n : u32) (nb : u32) (off : [u32]) (adj : [u32]) (blk : [u32])
+    (stamp : inout mutable [u32]) (cnt : inout mutable [u32])
+    (size : inout mutable [u32]) : u64
+= let w : mutable u64 = 0 in
+  for i in 0 .. len stamp do stamp.[i] <- 0 done;
+  for i in 0 .. len cnt do cnt.[i] <- 0 done;
+  for i in 0 .. len size do size.[i] <- 0 done;
+  for x in 0 .. n do
+    w <- w +| 1;
+    if x < len blk && x + 1 < len off then (
+      let p = blk.[x] in
+      if p < nb && p < len size && size.[p] < max u32 then size.[p] <- size.[p] + 1 else ();
+      let lo = off.[x] in
+      let hi = off.[x + 1] in
+      if hi <= len adj then
+        for k in lo .. hi do
+          w <- w +| 1;
+          let y = adj.[k] in
+          if y < n && y < len blk then (
+            let q = blk.[y] in
+            if q < len stamp && stamp.[q] <> x + 1 then (
+              stamp.[q] <- x + 1;
+              let j = ix p q nb in
+              if p < nb && q < nb && j < len cnt && cnt.[j] < max u32 then
+                cnt.[j] <- cnt.[j] + 1
+              else ())
+            else ())
+          else ()
+        done
+      else ())
+    else ()
+  done;
+  w
+
+(** must = every node of the block has a successor in the target block
+    (`cnt = size`), may = some node does (`cnt > 0`). *)
+let modal_masks (nb : u32) (cnt : [u32]) (size : [u32])
+    (must : inout mutable [bool]) (may : inout mutable [bool]) : u64
+= let w : mutable u64 = 0 in
+  for p in 0 .. nb do
+    for q in 0 .. nb do
+      w <- w +| 1;
+      let j = ix p q nb in
+      if p < len size && j < len cnt && j < len must && j < len may then (
+        may.[j] <- cnt.[j] > 0;
+        must.[j] <- cnt.[j] = size.[p])
+      else ()
+    done
+  done;
+  w
+
+let count_true (xs : [bool]) : u64
+= let c : mutable u64 = 0 in
+  for i in 0 .. len xs
+    invariant c <= i
+  do
+    if xs.[i] then c <- c + 1 else ()
+  done;
+  c
+
+(** CSR lists of a dense `nb * nb` adjacency mask. `off` needs `nb + 1` cells
+    and `adj` `count_true mask`. *)
+let csr_from_mask (nb : u32) (mask : [bool]) (off : inout mutable [u32])
+    (adj : inout mutable [u32]) : u64
+= let w : mutable u64 = 0 in
+  let pos : mutable u32 = 0 in
+  if 0 < len off then off.[0] <- 0 else ();
+  for p in 0 .. nb do
+    for q in 0 .. nb do
+      w <- w +| 1;
+      let j = ix p q nb in
+      if j < len mask && mask.[j] then (
+        if pos < len adj then adj.[pos] <- q else ();
+        if pos < max u32 then pos <- pos + 1 else ())
+      else ()
+    done;
+    if p + 1 < len off then off.[p + 1] <- pos else ()
+  done;
+  w
+
+(** splitmix64's finaliser. *)
+let mix (z0 : u64) : u64 @overflow(wrap)
+= let z1 : u64 = (z0 ^ (z0 >> 30)) * 0xBF58476D1CE4E5B9 in
+  let z2 : u64 = (z1 ^ (z1 >> 27)) * 0x94D049BB133111EB in
+  z2 ^ (z2 >> 31)
+
+let wadd (a : u64) (b : u64) : u64 @overflow(wrap) = a + b
+
+(** One round of partition refinement's signature: a hash of the node's
+    block and the *set* of its successors' blocks (deduplicated with `stamp`,
+    combined by a commutative sum). Equal signatures give equal new blocks.
+    A collision can only merge blocks, which keeps pruning sound
+    (`IsModalBisim.map` holds for any block map). *)
+let refine_signatures (n : u32) (off : [u32]) (adj : [u32]) (blk : [u32])
+    (stamp : inout mutable [u32]) (sgn : inout mutable [u64]) : u64
+= let w : mutable u64 = 0 in
+  for i in 0 .. len stamp do stamp.[i] <- 0 done;
+  for x in 0 .. n do
+    w <- w +| 1;
+    if x < len blk && x < len sgn && x + 1 < len off then (
+      let acc : mutable u64 = 0 in
+      let lo = off.[x] in
+      let hi = off.[x + 1] in
+      if hi <= len adj then
+        for k in lo .. hi do
+          w <- w +| 1;
+          let y = adj.[k] in
+          if y < n && y < len blk then (
+            let q = blk.[y] in
+            if q < len stamp && stamp.[q] <> x + 1 then (
+              stamp.[q] <- x + 1;
+              acc <- wadd acc (mix (wadd q 1)))
+            else ())
+          else ()
+        done
+      else ();
+      sgn.[x] <- mix (wadd (mix (wadd blk.[x] 1)) (mix (wadd acc 0x9E3779B97F4A7C15))))
+    else ()
+  done;
+  w
+
+(** Dense block numbers for the signatures, in order of first appearance, by
+    linear probing in a table of `len keys` slots (at least `len sgn + 1`).
+    Returns the number of blocks; `stats.[0]` gets the work. *)
+let renumber (sgn : [u64]) (keys : inout mutable [u64]) (ids : inout mutable [u32])
+    (used : inout mutable [bool]) (blk : inout mutable [u32])
+    (stats : inout mutable [u64]) : u32
+= let w : mutable u64 = 0 in
+  let next : mutable u32 = 0 in
+  for i in 0 .. len used do used.[i] <- false done;
+  let cap : u64 = len keys in
+  for x in 0 .. len sgn do
+    w <- w +| 1;
+    let s = sgn.[x] in
+    if cap > 0 then (
+      let probe : mutable u64 = 0 in
+      let found : mutable bool = false in
+      while found = false && probe < cap
+        decreases cap - probe
+      do
+        w <- w +| 1;
+        let slot : u64 = (wadd (mix s) probe) % cap in
+        if slot < len used && slot < len ids then (
+          if used.[slot] = false then (
+            used.[slot] <- true;
+            keys.[slot] <- s;
+            ids.[slot] <- next;
+            if x < len blk then blk.[x] <- next else ();
+            if next < max u32 then next <- next + 1 else ();
+            found <- true)
+          else (
+            if keys.[slot] = s then (
+              if x < len blk then blk.[x] <- ids.[slot] else ();
+              found <- true)
+            else ()))
+        else ();
+        probe <- probe + 1
+      done)
+    else ()
+  done;
+  if 0 < len stats then stats.[0] <- w else ();
+  next
+
+(** The image of the candidates under the block maps: `abs.[bg a * k2 + bh b]`
+    is set when some candidate `(a, b)` maps there. *)
+let project (n1 : u32) (n2 : u32) (k2 : u32) (cur : [bool]) (bg : [u32]) (bh : [u32])
+    (abs : inout mutable [bool]) : u64
+= let w : mutable u64 = 0 in
+  for i in 0 .. len abs do abs.[i] <- false done;
+  for a in 0 .. n1 do
+    for b in 0 .. n2 do
+      w <- w +| 1;
+      let i = ix a b n2 in
+      if i < len cur && cur.[i] && a < len bg && b < len bh then (
+        let j = ix bg.[a] bh.[b] k2 in
+        if j < len abs then abs.[j] <- true else ())
+      else ()
+    done
+  done;
+  w
+
+(** Pruning (`bisimilar_iff_prune`): keep a candidate only if its blocks
+    survived at the abstract level. *)
+let prune (n1 : u32) (n2 : u32) (k2 : u32) (cur : inout mutable [bool]) (bg : [u32])
+    (bh : [u32]) (abs : [bool]) : u64
+= let w : mutable u64 = 0 in
+  for a in 0 .. n1 do
+    for b in 0 .. n2 do
+      w <- w +| 1;
+      let i = ix a b n2 in
+      if i < len cur && cur.[i] && a < len bg && b < len bh then (
+        let j = ix bg.[a] bh.[b] k2 in
+        if j < len abs then cur.[i] <- abs.[j] else cur.[i] <- false)
+      else ()
+    done
   done;
   w
