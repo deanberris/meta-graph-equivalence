@@ -84,6 +84,8 @@ interface C @abi(c) = sig
     -> (off2 : [u32]) -> (adj2 : [u32]) -> (init2 : [u64]) -> (f : [u32]) -> (g : [u32]) -> bool
   let topo_sinks_first : (off : [u32]) -> (poff : [u32]) -> (padj : [u32])
     -> (order : inout mutable [u32]) -> (deg : inout mutable [u32]) -> u32
+  let canon_operands : (off : [u32]) -> (adj : [u32]) -> (comm : [u8]) -> (key : [u64])
+    -> (cadj : inout mutable [u32]) -> u8
 end
 
 (** The cell of pair `(a, b)` in a dense `n1 * n2` relation. *)
@@ -1441,3 +1443,70 @@ let topo_sinks_first (off : [u32]) (poff : [u32]) (padj : [u32])
       else ()
     done;
     tail)
+
+(* ---- Mixed operands: canonical order of commutative operands (issue #42) ---- *)
+
+(** Sort `cadj.[lo .. hi]` by `key` (insertion sort); 1 if two distinct
+    operands tie, else 0. *)
+let sort_slice (key : [u64]) (cadj : inout mutable [u32]) (lo : usize) (hi : usize) : u8
+  requires lo <= hi && hi <= len cadj && hi - lo <= 64
+  costs iterations <= 66 * (hi - lo)
+=
+  let n = len key in
+  let st : mutable u8 = 0 in
+  for i in lo .. hi
+    invariant spent iterations <= 65 * (i - lo)
+  do
+    let j : mutable usize = i in
+    while j > lo && cadj.[j - 1] < n && cadj.[j] < n && key.[cadj.[j - 1]] > key.[cadj.[j]]
+      invariant lo <= j && j <= i
+      invariant spent iterations <= 65 * (i - lo) + 1 + (i - j)
+      decreases j
+    do
+      let t = cadj.[j] in
+      cadj.[j] <- cadj.[j - 1];
+      cadj.[j - 1] <- t;
+      j <- j - 1
+    done
+  done;
+  for i in lo .. hi
+    invariant spent iterations <= 65 * (hi - lo) + (i - lo)
+  do
+    if i > lo && cadj.[i - 1] < n && cadj.[i] < n then (
+      if key.[cadj.[i - 1]] = key.[cadj.[i]] && cadj.[i - 1] <> cadj.[i] then st <- 1 else ())
+    else ()
+  done;
+  st
+
+(** Canonical operand order (issue #42): copy `adj` into `cadj`, then sort
+    the operands of every commutative node (`comm.[x] <> 0`) by `key`.
+    Returns 0 when done, 1 when some commutative node has two distinct
+    operands with equal keys (a tie: the order is then not forced, see
+    `NoTies` in MetaGraph/Mixed.lean), and 2 when the input is malformed or a
+    commutative node has more than 64 operands (left unsorted). Proved:
+    memory safety and at most n + 67m loop iterations on any input. *)
+let canon_operands (off : [u32]) (adj : [u32]) (comm : [u8]) (key : [u64])
+    (cadj : inout mutable [u32]) : u8
+  costs iterations <= len comm + 67 * len adj
+=
+  let n = len comm in
+  if n >= max u32 || len off <> n + 1 || len cadj <> len adj || len key <> n then 2
+  else (
+    for k in 0 .. len adj invariant spent iterations <= k do cadj.[k] <- adj.[k] done;
+    let st : mutable u8 = 0 in
+    let used : mutable usize = 0 in
+    for x in 0 .. n
+      invariant used <= len adj
+      invariant spent iterations <= len adj + x + 66 * used
+    do
+      let lo = off.[x] in
+      let hi = off.[x + 1] in
+      if comm.[x] <> 0 && lo <= hi && hi <= len adj && hi - lo <= 64
+         && hi - lo <= len adj - used then (
+        let r = sort_slice key cadj lo hi in
+        if r = 1 && st = 0 then st <- 1 else ();
+        used <- used + (hi - lo))
+      else if comm.[x] <> 0 then st <- 2
+      else ()
+    done;
+    st)

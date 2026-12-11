@@ -286,3 +286,30 @@ and files it produced.
         one-pass pipeline takes about 140 ms against about 200 ms for the
         fixpoint.
     → `bench/pia/Bisim.pia`, `bench/ir.py`.
+26. **Do #42: mixed operands.** (2026-12-11)
+    - Proved: sorting commutative operands by invariant keys is exact
+      without ties (`mixedIso_iff_canon`) and sound always
+      (`MixedIso.ofCanon`).
+    - Keys that agree on counting bisimilar nodes are invariant
+      (`key_invariant_of_countingBisimilar`), and extensional graphs have no
+      ties (`noTies_of_extensional`).
+    → `MetaGraph/Mixed.lean`.
+    - Pia kernels `sort_slice` and `canon_operands` (cost bound `n + 67m`
+      iterations); all 990 goals prove.
+      - The first version checked for ties during the insertion sort and so
+        missed some; the brute-force test caught it.
+      - The fix runs a separate pass after the sort.
+      - Splitting the sort into a helper with its own cost bound made the
+        cost goal provable at once.
+    - `ir.mixed_iso`:
+      - keys from the one-pass colouring of the union;
+      - the canonical form, with a numpy check that operands were only
+        permuted;
+      - then the certified traversal of #39.
+    - `ir.gvn_normal_form` (#37 in numpy).
+    - `bench/test_mixed.py`:
+      - 2000 small pairs agree with brute force when decided: 970 iso, 960
+        not iso, 70 ties.
+      - A raw 10⁶-node DAG ties.
+      - Its value-numbered form (8.3·10⁵ nodes) decides in 0.57 s.
+    - New direction: #45 (ties).

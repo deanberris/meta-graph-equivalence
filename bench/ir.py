@@ -209,6 +209,82 @@ def port_iso(g1: CSR, lab1: np.ndarray, r: int, g2: CSR, lab2: np.ndarray, s: in
     return f
 
 
+def union(g1: CSR, g2: CSR) -> CSR:
+    """The disjoint union, H's nodes shifted by g1.n."""
+    off = np.concatenate([g1.off[:-1].astype(np.int64),
+                          g2.off.astype(np.int64) + int(g1.off[-1])]).astype(np.uint32)
+    adj = np.concatenate([g1.adj, g2.adj + np.uint32(g1.n)]).astype(np.uint32)
+    return CSR(g1.n + g2.n, off, adj)
+
+
+def invariant_keys(g1: CSR, lab1: np.ndarray, g2: CSR, lab2: np.ndarray) -> np.ndarray:
+    """Keys that agree on counting bisimilar nodes of G and H, so every
+    isomorphism preserves them (`key_invariant_of_countingBisimilar`): the
+    one-pass colouring of the union (#38) when it is acyclic, else the stable
+    colouring of the union."""
+    u = union(g1, g2)
+    lab = np.concatenate([lab1, lab2]).astype(np.uint64)
+    order = topo_order(u)
+    if order is not None:
+        col = rank_colours(u, lab, order)
+        if col is not None:
+            return col
+    blk, _ = stable(u, lab, Count())
+    return blk.astype(np.uint64)
+
+
+def canon(g: CSR, comm: np.ndarray, key: np.ndarray) -> tuple[CSR, int]:
+    """Commutative operands sorted by key (Pia `canon_operands`), and its
+    status: 0 done, 1 a tie, 2 malformed or too wide."""
+    cadj = np.zeros(g.adj.size, dtype=np.uint32)
+    st = lib().canon_operands(*sl(g.off), *sl(g.adj), *sl(np.ascontiguousarray(comm, np.uint8)),
+                              *sl(np.ascontiguousarray(key, np.uint64)), *sl(cadj))
+    return CSR(g.n, g.off, cadj), int(st)
+
+
+def gvn_normal_form(g: CSR, lab: np.ndarray, root: int) -> tuple[CSR, np.ndarray, int]:
+    """Value numbering to a fixpoint on a DAG (#37): merge nodes with equal
+    one-pass colours (#38), keep one representative per colour (its operand
+    list, mapped to classes). Returns the quotient graph, its labels and the
+    root's new index."""
+    col = rank_colours(g, lab, topo_order(g))
+    _, cls = np.unique(col, return_inverse=True)
+    k = int(cls.max()) + 1
+    rep = np.full(k, g.n, dtype=np.int64)
+    np.minimum.at(rep, cls, np.arange(g.n))
+    deg = np.diff(g.off.astype(np.int64))[rep]
+    off = np.zeros(k + 1, dtype=np.int64)
+    off[1:] = np.cumsum(deg)
+    idx = np.repeat(g.off[rep].astype(np.int64) - off[:-1], deg) + np.arange(off[-1])
+    adj = cls[g.adj[idx].astype(np.int64)]
+    return CSR(k, off.astype(np.uint32), adj.astype(np.uint32)), lab[rep], int(cls[root])
+
+
+def mixed_iso(g1: CSR, lab1: np.ndarray, r: int, g2: CSR, lab2: np.ndarray, s: int,
+              comm_labels) -> tuple[str, np.ndarray | None]:
+    """Rooted isomorphism with mixed operands (#42). Nodes whose label is in
+    `comm_labels` take their operands as a multiset, the others in order.
+    Returns ("iso", f), ("not", None), or ("tie", None) when a commutative
+    node of H has two distinct operands with equal keys, so the canonical
+    form is not forced (`mixedIso_iff_canon` needs `NoTies` on H)."""
+    if g1.n != g2.n or g1.adj.size != g2.adj.size:
+        return "not", None
+    key = invariant_keys(g1, lab1, g2, lab2)
+    cs = np.array(sorted(comm_labels), dtype=np.uint64)
+    c1, st1 = canon(g1, np.isin(lab1, cs), key[: g1.n])
+    c2, st2 = canon(g2, np.isin(lab2, cs), key[g1.n:])
+    if st1 == 2 or st2 == 2:
+        raise ValueError("malformed graph or a commutative node with more than 64 operands")
+    if st2 == 1:
+        return "tie", None
+    for g, c in ((g1, c1), (g2, c2)):        # the canonical form permutes operands only
+        src = np.repeat(np.arange(g.n, dtype=np.uint64), np.diff(g.off.astype(np.int64))) << np.uint64(32)
+        if not np.array_equal(np.sort(src | g.adj), np.sort(src | c.adj)):
+            raise RuntimeError("canon_operands changed an operand multiset")
+    f = port_iso(c1, lab1, r, c2, lab2, s)
+    return ("iso", f) if f is not None else ("not", None)
+
+
 def stable_py(g: CSR, init: np.ndarray, count: Count) -> tuple[np.ndarray, int]:
     """The same fixpoint driven from Python one round at a time (kept as a
     cross-check for `stable`)."""
