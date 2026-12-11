@@ -1,0 +1,265 @@
+(** Kernels for the refinement-history pruning benchmark (docs/benchmark.md).
+
+    Graphs are in CSR form: node `x`'s neighbours are `adj.[off.[x] .. off.[x + 1]]`.
+    A relation between graphs of `n1` and `n2` nodes is a dense `[bool]` of
+    `n1 * n2` cells, pair `(a, b)` at `a * n2 + b`.
+
+    What is proved here is that every kernel is memory safe and free of
+    overflow on *any* input. Every index is guarded, so the contracts need no
+    quantified well-formedness conditions. That the kernels compute the
+    greatest (modal) bisimulation is the Lean development's statement
+    (`isBisim_iff_isMetaClosed`, `IsModalBisim.map`, `bisimilar_iff_prune`); the
+    harness checks the results against an independent Python reference on every
+    run. Each kernel returns the number of elementary steps it took. *)
+module Bench.Bisim : C
+
+interface C @abi(c) = sig
+  let transpose : (n : u32) -> (off : [u32]) -> (adj : [u32])
+    -> (poff : inout mutable [u32]) -> (padj : inout mutable [u32])
+    -> (cur : inout mutable [u32]) -> u64
+  let solve_modal : (n1 : u32) -> (n2 : u32)
+    -> (must1o : [u32]) -> (must1a : [u32]) -> (may1o : [u32]) -> (may1a : [u32])
+    -> (mustp1o : [u32]) -> (mustp1a : [u32]) -> (mayp1o : [u32]) -> (mayp1a : [u32])
+    -> (must2o : [u32]) -> (must2a : [u32]) -> (may2o : [u32]) -> (may2a : [u32])
+    -> (mustp2o : [u32]) -> (mustp2a : [u32]) -> (mayp2o : [u32]) -> (mayp2a : [u32])
+    -> (alive : inout mutable [bool]) -> (cf : inout mutable [u32])
+    -> (cb : inout mutable [u32]) -> (qa : inout mutable [u32])
+    -> (qb : inout mutable [u32]) -> u64
+end
+
+(** The cell of pair `(a, b)` in a dense `n1 * n2` relation. *)
+let ix (a : u32) (b : u32) (n2 : u32) : u64 = a * n2 + b
+
+(** Reverse a CSR graph: `poff`/`padj` get the predecessor lists. `poff` needs
+    `n + 1` cells, `padj` `len adj`, and `cur` `n` cells of scratch. *)
+let transpose (n : u32) (off : [u32]) (adj : [u32])
+    (poff : inout mutable [u32]) (padj : inout mutable [u32])
+    (cur : inout mutable [u32]) : u64
+= let w : mutable u64 = 0 in
+  for i in 0 .. len poff do poff.[i] <- 0 done;
+  for x in 0 .. n do
+    if x + 1 < len off then (
+      let lo = off.[x] in
+      let hi = off.[x + 1] in
+      if hi <= len adj then
+        for k in lo .. hi do
+          w <- w +| 1;
+          let y = adj.[k] in
+          if y < n && y + 1 < len poff && poff.[y + 1] < max u32 then
+            poff.[y + 1] <- poff.[y + 1] + 1
+          else ()
+        done
+      else ())
+    else ()
+  done;
+  for i in 1 .. len poff do
+    poff.[i] <- poff.[i] +| poff.[i - 1]
+  done;
+  for i in 0 .. len cur do
+    if i < len poff then cur.[i] <- poff.[i] else cur.[i] <- 0
+  done;
+  for x in 0 .. n do
+    if x + 1 < len off then (
+      let lo = off.[x] in
+      let hi = off.[x + 1] in
+      if hi <= len adj then
+        for k in lo .. hi do
+          w <- w +| 1;
+          let y = adj.[k] in
+          if y < n && y < len cur then (
+            let p = cur.[y] in
+            if p < len padj && p < max u32 then (
+              padj.[p] <- x;
+              cur.[y] <- p + 1)
+            else ())
+          else ()
+        done
+      else ())
+    else ()
+  done;
+  w
+
+(** Greatest modal bisimulation inside the candidates `alive` (written in
+    place). forth: `(a, b)` alive and `a'` in `must1 a` need some `b'` in
+    `may2 b` with `(a', b')` alive; back is symmetric. For concrete graphs, pass
+    the successor lists as both must and may. `cf`, `cb` need `n1 * n2` cells
+    and `qa`, `qb` `n1 * n2` cells of scratch. *)
+let solve_modal (n1 : u32) (n2 : u32)
+    (must1o : [u32]) (must1a : [u32]) (may1o : [u32]) (may1a : [u32])
+    (mustp1o : [u32]) (mustp1a : [u32]) (mayp1o : [u32]) (mayp1a : [u32])
+    (must2o : [u32]) (must2a : [u32]) (may2o : [u32]) (may2a : [u32])
+    (mustp2o : [u32]) (mustp2a : [u32]) (mayp2o : [u32]) (mayp2a : [u32])
+    (alive : inout mutable [bool]) (cf : inout mutable [u32])
+    (cb : inout mutable [u32]) (qa : inout mutable [u32])
+    (qb : inout mutable [u32]) : u64
+= let w : mutable u64 = 0 in
+  for i in 0 .. len cf do cf.[i] <- 0 done;
+  for i in 0 .. len cb do cb.[i] <- 0 done;
+  (* Counters: cf[a', b] = #{b' in may2 b : (a', b') alive},
+               cb[a, b'] = #{a' in may1 a : (a', b') alive}. *)
+  for a2 in 0 .. n1 do
+    for b2 in 0 .. n2 do
+      let i = ix a2 b2 n2 in
+      if i < len alive && alive.[i] then (
+        w <- w +| 1;
+        if b2 + 1 < len mayp2o then (
+          let lo = mayp2o.[b2] in
+          let hi = mayp2o.[b2 + 1] in
+          if hi <= len mayp2a then
+            for k in lo .. hi do
+              w <- w +| 1;
+              let b = mayp2a.[k] in
+              let j = ix a2 b n2 in
+              if b < n2 && j < len cf && cf.[j] < max u32 then cf.[j] <- cf.[j] + 1 else ()
+            done
+          else ())
+        else ();
+        if a2 + 1 < len mayp1o then (
+          let lo = mayp1o.[a2] in
+          let hi = mayp1o.[a2 + 1] in
+          if hi <= len mayp1a then
+            for k in lo .. hi do
+              w <- w +| 1;
+              let a = mayp1a.[k] in
+              let j = ix a b2 n2 in
+              if a < n1 && j < len cb && cb.[j] < max u32 then cb.[j] <- cb.[j] + 1 else ()
+            done
+          else ())
+        else ())
+      else ()
+    done
+  done;
+  (* First pass: kill every pair whose forth or back already fails. *)
+  let tail : mutable usize = 0 in
+  for a in 0 .. n1
+    invariant tail <= len qa
+  do
+    for b in 0 .. n2
+      invariant tail <= len qa
+    do
+      let i = ix a b n2 in
+      if i < len alive && alive.[i] then (
+        let dead : mutable bool = false in
+        if a + 1 < len must1o then (
+          let lo = must1o.[a] in
+          let hi = must1o.[a + 1] in
+          if hi <= len must1a then
+            for k in lo .. hi do
+              w <- w +| 1;
+              let a2 = must1a.[k] in
+              let j = ix a2 b n2 in
+              if a2 < n1 && j < len cf && cf.[j] = 0 then dead <- true else ()
+            done
+          else ())
+        else ();
+        if b + 1 < len must2o then (
+          let lo = must2o.[b] in
+          let hi = must2o.[b + 1] in
+          if hi <= len must2a then
+            for k in lo .. hi do
+              w <- w +| 1;
+              let b2 = must2a.[k] in
+              let j = ix a b2 n2 in
+              if b2 < n2 && j < len cb && cb.[j] = 0 then dead <- true else ()
+            done
+          else ())
+        else ();
+        if dead then (
+          alive.[i] <- false;
+          if tail < len qa && tail < len qb then (
+            qa.[tail] <- a;
+            qb.[tail] <- b;
+            tail <- tail + 1)
+          else ())
+        else ())
+      else ()
+    done
+  done;
+  (* Propagate deaths through the counters. Each pair is queued at most once. *)
+  let head : mutable usize = 0 in
+  while head < tail
+    invariant head <= tail && tail <= len qa
+    decreases len qa - head
+  do
+    let a2 = qa.[head] in
+    let b2 = if head < len qb then qb.[head] else 0 in
+    head <- head + 1;
+    w <- w +| 1;
+    (* forth: b in may-pred2(b2) loses a witness for (a2, b) *)
+    if b2 < n2 && b2 + 1 < len mayp2o then (
+      let lo = mayp2o.[b2] in
+      let hi = mayp2o.[b2 + 1] in
+      if hi <= len mayp2a then
+        for k in lo .. hi
+          invariant head <= tail && tail <= len qa
+        do
+          w <- w +| 1;
+          let b = mayp2a.[k] in
+          let j = ix a2 b n2 in
+          if b < n2 && j < len cf && cf.[j] > 0 then (
+            cf.[j] <- cf.[j] - 1;
+            if cf.[j] = 0 && a2 < n1 && a2 + 1 < len mustp1o then (
+              let lo' = mustp1o.[a2] in
+              let hi' = mustp1o.[a2 + 1] in
+              if hi' <= len mustp1a then
+                for k' in lo' .. hi'
+                  invariant head <= tail && tail <= len qa
+                do
+                  w <- w +| 1;
+                  let a = mustp1a.[k'] in
+                  let i = ix a b n2 in
+                  if a < n1 && i < len alive && alive.[i] then (
+                    alive.[i] <- false;
+                    if tail < len qa && tail < len qb then (
+                      qa.[tail] <- a;
+                      qb.[tail] <- b;
+                      tail <- tail + 1)
+                    else ())
+                  else ()
+                done
+              else ())
+            else ())
+          else ()
+        done
+      else ())
+    else ();
+    (* back: a in may-pred1(a2) loses a witness for (a, b2) *)
+    if a2 < n1 && a2 + 1 < len mayp1o then (
+      let lo = mayp1o.[a2] in
+      let hi = mayp1o.[a2 + 1] in
+      if hi <= len mayp1a then
+        for k in lo .. hi
+          invariant head <= tail && tail <= len qa
+        do
+          w <- w +| 1;
+          let a = mayp1a.[k] in
+          let j = ix a b2 n2 in
+          if a < n1 && j < len cb && cb.[j] > 0 then (
+            cb.[j] <- cb.[j] - 1;
+            if cb.[j] = 0 && b2 < n2 && b2 + 1 < len mustp2o then (
+              let lo' = mustp2o.[b2] in
+              let hi' = mustp2o.[b2 + 1] in
+              if hi' <= len mustp2a then
+                for k' in lo' .. hi'
+                  invariant head <= tail && tail <= len qa
+                do
+                  w <- w +| 1;
+                  let b = mustp2a.[k'] in
+                  let i = ix a b n2 in
+                  if b < n2 && i < len alive && alive.[i] then (
+                    alive.[i] <- false;
+                    if tail < len qa && tail < len qb then (
+                      qa.[tail] <- a;
+                      qb.[tail] <- b;
+                      tail <- tail + 1)
+                    else ())
+                  else ()
+                done
+              else ())
+            else ())
+          else ()
+        done
+      else ())
+    else ()
+  done;
+  w
