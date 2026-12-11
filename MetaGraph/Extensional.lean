@@ -21,7 +21,11 @@ has run to a fixpoint). Then:
 * `iso_iff_roots_bisimilar`: if every node of `G` is reachable from the roots
   `rs`, then `G ≅ H` (respecting labels) iff the roots have bisimilar partners
   `ss` in `H` from which every node of `H` is reachable;
-* `iso_iff_root_bisimilar`: the single-root case.
+* `iso_iff_root_bisimilar`: the single-root case;
+* `gvn_extensional`, `gvn_iso_iff_root_bisimilar` (#37): the quotient by
+  bisimilarity (the GVN normal form) is extensional and bisimilar to the
+  graph, so two rooted graphs have isomorphic normal forms iff their roots
+  are bisimilar, with no assumption on the input.
 
 Neither acyclicity nor finiteness is needed for correctness; acyclicity only
 gives the linear-time bound. Along the way: `IsBisim.symm` and `IsBisim.comp`
@@ -154,5 +158,83 @@ theorem iso_iff_root_bisimilar (hG : Extensional G κ₁) (hH : Extensional H κ
     obtain ⟨f⟩ := (iso_iff_roots_bisimilar (ι := Unit) hG hH (fun _ => r) (fun v => ⟨(), hr v⟩)).2
       ⟨fun _ => s, fun _ => h, fun w => ⟨(), hs w⟩⟩
     exact ⟨f, bisimilar_functional hH (f.bisimilar r) h⟩
+
+/-! ## The GVN normal form: quotient by bisimilarity (issue #37) -/
+
+section Quotient
+
+variable (G) (κ : V → L)
+
+/-- The identity is a bisimulation of a labelled graph with itself. -/
+theorem bisimilar_refl (a : V) : Bisimilar G G (labelRel κ κ) a a :=
+  ⟨fun x y => x = y, ⟨fun _ _ h => h ▸ rfl, fun _ _ h a' ha' => ⟨a', h ▸ ha', rfl⟩,
+    fun _ _ h b' hb' => ⟨b', h ▸ hb', rfl⟩⟩, rfl⟩
+
+/-- Bisimilarity of a labelled graph with itself, as a setoid. -/
+def bisimSetoid : Setoid V where
+  r := Bisimilar G G (labelRel κ κ)
+  iseqv := ⟨bisimilar_refl G κ, fun h => h.symm, fun h h' => h.trans h'⟩
+
+/-- The GVN normal form: classes of bisimilar nodes, with an edge between
+classes when some members have one. -/
+def gvn : Digraph (Quotient (bisimSetoid G κ)) where
+  Adj p q := ∃ a b, ⟦a⟧ = p ∧ ⟦b⟧ = q ∧ G.Adj a b
+
+/-- The label of a class (bisimilar nodes have equal labels). -/
+def gvnLabel : Quotient (bisimSetoid G κ) → L :=
+  Quotient.lift κ fun _ _ h => (isBisim_bisimilar G G _).sub _ _ h
+
+variable {G κ}
+
+/-- Each node is bisimilar to its class. -/
+theorem isBisim_mk :
+    IsBisim G (gvn G κ) (labelRel κ (gvnLabel G κ)) (fun a p => ⟦a⟧ = p) where
+  sub a p h := by subst h; rfl
+  forth a p h a' ha' := ⟨⟦a'⟧, ⟨a, a', h, rfl, ha'⟩, rfl⟩
+  back a p h q := by
+    rintro ⟨x, y, hx, rfl, hxy⟩
+    subst h
+    have hxa : Bisimilar G G (labelRel κ κ) x a := Quotient.exact hx
+    obtain ⟨a', ha', hya'⟩ := (isBisim_bisimilar G G _).forth x a hxa y hxy
+    exact ⟨a', ha', (Quotient.sound hya').symm⟩
+
+theorem bisimilar_mk (a : V) :
+    Bisimilar G (gvn G κ) (labelRel κ (gvnLabel G κ)) a ⟦a⟧ :=
+  ⟨_, isBisim_mk, rfl⟩
+
+/-- **The GVN normal form is extensional.** -/
+theorem gvn_extensional : Extensional (gvn G κ) (gvnLabel G κ) := by
+  intro p q h
+  induction p using Quotient.inductionOn
+  induction q using Quotient.inductionOn
+  rename_i a b
+  exact Quotient.sound (((bisimilar_mk a).trans h).trans (bisimilar_mk b).symm)
+
+/-- Paths in `G` give paths between the classes. -/
+theorem gvn_reach {a b : V} (h : Relation.ReflTransGen G.Adj a b) :
+    Relation.ReflTransGen (gvn G κ).Adj ⟦a⟧ ⟦b⟧ := by
+  induction h with
+  | refl => exact .refl
+  | tail _ hxy ih => exact ih.tail ⟨_, _, rfl, rfl, hxy⟩
+
+/-- Bisimilarity is unchanged by passing to the normal forms. -/
+theorem bisimilar_gvn_iff {κ₂ : W → L} {a : V} {b : W} :
+    Bisimilar (gvn G κ) (gvn H κ₂) (labelRel (gvnLabel G κ) (gvnLabel H κ₂)) ⟦a⟧ ⟦b⟧ ↔
+      Bisimilar G H (labelRel κ κ₂) a b :=
+  ⟨fun h => ((bisimilar_mk a).trans h).trans (bisimilar_mk b).symm,
+   fun h => ((bisimilar_mk a).symm.trans h).trans (bisimilar_mk b)⟩
+
+/-- **Two rooted programs have isomorphic GVN normal forms iff their roots are
+bisimilar.** No assumption on the input graphs beyond reachability from the
+root: the linear-time check decides equality of normal forms. -/
+theorem gvn_iso_iff_root_bisimilar {κ₂ : W → L} (r : V) (s : W)
+    (hr : ∀ v, Relation.ReflTransGen G.Adj r v) (hs : ∀ w, Relation.ReflTransGen H.Adj s w) :
+    (∃ f : Iso (gvn G κ) (gvn H κ₂) (labelRel (gvnLabel G κ) (gvnLabel H κ₂)),
+        f.toEquiv ⟦r⟧ = ⟦s⟧) ↔ Bisimilar G H (labelRel κ κ₂) r s := by
+  rw [iso_iff_root_bisimilar gvn_extensional gvn_extensional ⟦r⟧ ⟦s⟧
+    (fun p => Quotient.inductionOn p fun v => gvn_reach (hr v))
+    (fun q => Quotient.inductionOn q fun w => gvn_reach (hs w)), bisimilar_gvn_iff]
+
+end Quotient
 
 end MetaGraph
