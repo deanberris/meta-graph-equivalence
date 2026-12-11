@@ -16,6 +16,7 @@ Given digraphs `G : Digraph V`, `H : Digraph W` and an *equivalence function*
 | `MetaGraph/Basic.lean` | `metaGraph`, `IsBisim`, `Iso` (`E`-respecting), `labelRel`; `isBisim_iff_isMetaClosed`: bisimulations under `E` are exactly the closed sets of meta-nodes; `isBisim_bisimilar`: bisimilarity is the greatest bisimulation |
 | `MetaGraph/IsoBisim.lean` | **`iso_iff_bisim_bijective`**: `Nonempty (Iso G H E) ↔ ∃ e : V ≃ W, IsBisim G H E (fun a b => e a = b)`, for **every** `E`; relational form `iso_iff_bisim_bijectiveRel` |
 | `MetaGraph/Counterexample.lean` | self-loop vs 2-cycle: bisimilar under label equality, not isomorphic; **`bijection_cannot_be_dropped`**: two self-loops vs 2-cycle on the *same* node set, everything bisimilar, still not isomorphic |
+| `MetaGraph/Counting.lean` | counting bisimulation (successors matched one-to-one = a perfect matching in the meta-graph); `counting_strictly_finer`; **`iso_iff_countingBisim_bijective`**; `counting_bijection_cannot_be_dropped` |
 | `docs/cost-comparison.md` | meta-graph vs partition refinement (bisimulation) and association graph (isomorphism) |
 
 Takeaway: with `E` held fixed, isomorphism is exactly bisimulation whose

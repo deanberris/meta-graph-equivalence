@@ -104,11 +104,66 @@ Plain bisimulation ignores multiplicity. In any two digraphs where every node
 has an outgoing edge, the total relation is a bisimulation, so the filter
 removes nothing (this is `isBisim_top` in `Counterexample.lean`). Colour
 refinement (1-WL) runs in `O((n+m) log n)` and does count multiplicities, so
-it is a strictly stronger filter that also costs less. A natural next step for
-the meta-graph approach is a **counting / graded** variant: require the
-successor matching at each pair to be bijective, not just total in both
-directions. Counting bisimulation corresponds to colour refinement and is
-much closer to isomorphism.
+it is a strictly stronger filter.
+
+## 4. Counting bisimulation (`MetaGraph/Counting.lean`)
+
+A **counting bisimulation** requires that, at every related pair `(a, b)`, `R`
+matches the successors of `a` and of `b` *one to one*: there is a bijection
+`σ : succ a ≃ succ b` with `R x (σ x)` for every successor `x`. In the
+meta-graph, `isCountingBisim_iff_isMetaClosed` says that every meta-node in
+`R` has a **perfect matching** among its meta-out-edges into `R`, where plain
+bisimulation only needs the edges to cover both sides.
+
+What is proved:
+
+| theorem | content |
+|---|---|
+| `IsCountingBisim.isBisim` | a counting bisimulation is a bisimulation |
+| `IsCountingBisim.card_succ_eq` | related nodes have equal out-degree |
+| `Iso.countingBisimilar` | every isomorphism lies inside counting bisimilarity (so it is still a sound filter) |
+| `iso_iff_countingBisim_bijective` | isomorphism = counting bisimulation that is a bijection |
+| `counting_strictly_finer` | a self-loop vs a node with two successors: bisimilar, **not** counting bisimilar |
+| `counting_bijection_cannot_be_dropped` | two self-loops vs a 2-cycle: counting bisimilar everywhere, not isomorphic |
+
+So counting moves the filter strictly closer to isomorphism. The bijection is
+still what separates the two notions.
+
+### Cost
+
+The greatest counting bisimulation on the meta-graph uses the same deletion
+fixpoint as before, but the local test at a pair `p = (a, b)` is now a
+bipartite perfect matching between `succ a` and `succ b`, using the live
+meta-edges out of `p`. Write `d(p) = outdeg(a)·outdeg(b)` for the number of
+meta-out-edges of `p`.
+
+* The initial matching at `p` costs `O(d(p)·√(outdeg a + outdeg b))`
+  (Hopcroft–Karp).
+* Keep each matching incrementally. When a meta-edge used by `p`'s matching
+  dies, a single augmenting-path search restores it in `O(d(p))`, or shows
+  that none exists, in which case `p` dies. This happens at most `d(p)`
+  times.
+
+That gives an upper bound of **`O(Σ_p d(p)²)`**, at most
+`O(m₁m₂ · Δ₁Δ₂)`, where `Δᵢ` is the maximum out-degree. This is the
+straightforward algorithm, not a tuned one. For bounded degree it is still
+`O(m₁m₂)`, the size of the meta-graph.
+
+When `E` is an equivalence relation (label equality), the classical route is
+colour refinement on `G ⊎ H` restricted to out-neighbours, in
+`O((n+m) log n)`. The two should agree: counting bisimilarity should equal
+the stable colouring of out-neighbour colour refinement. This is the standard
+correspondence between graded bisimulation and 1-WL, but it is **not yet
+formalised here**. As with plain bisimulation, the meta-graph version's extra
+reach is that it allows any `E`, including non-transitive ones.
+
+### What counting still misses
+
+`counting_bijection_cannot_be_dropped` is a case where even 1-WL with in- and
+out-neighbours fails: every node in both graphs has in-degree and out-degree 1.
+To separate such graphs you need higher-dimensional refinement (k-WL), which
+in the meta-graph picture means working with pairs of meta-nodes, or the
+search over bijections.
 
 ## Summary
 
@@ -119,3 +174,7 @@ much closer to isomorphism.
   (`m₁m₂` against `n₁²n₂²`), but it only gives a filter plus a bijection
   search. It is not a decision procedure. The bijection constraint, not the
   choice of `E`, is what separates the two notions.
+* **Counting bisimulation:** the per-pair test becomes a perfect matching in
+  the meta-graph. The result is a strictly stronger filter (proved) and costs
+  `O(Σ_p d(p)²)` naively. Isomorphism is still exactly the counting
+  bisimulations that are bijections.
