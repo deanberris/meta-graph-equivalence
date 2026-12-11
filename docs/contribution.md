@@ -1,0 +1,175 @@
+# What this project contributes, and what it does not
+
+This page states what is new here, against the literature as we found it on
+2026-12-11. Each claim is labelled as **proved** (in Lean, in this
+repository), **measured** (in `bench/`), **cited** (from the literature) or
+**not claimed**.
+
+## In one paragraph
+
+The project gives a **machine-checked account of when colour refinement
+decides graph isomorphism**, in Lean 4 with Mathlib. It is built on one
+principle. Isomorphism is counting bisimulation that is a bijection. Such a
+bijection can be *assembled* from a counting bisimulation by a local,
+linear-time check, with no search. From that principle the project proves
+decision theorems for a hierarchy of classes:
+- graphs that become discrete after `k` individualisations (`IR_k`);
+- out-trees;
+- graphs with trees hanging from a pinned core;
+- undirected graphs with pendant trees;
+- **undirected trees of any cardinality**, with one individualisation.
+
+The statements allow arbitrary labels, and the assembly theorems allow
+arbitrary node-compatibility relations `E`. The algorithms that implement
+these theorems run on verified Pia kernels, and they agree with brute force
+and with VF2++.
+
+**What is not new:** that these classes are decidable in polynomial time.
+That is classical, and the project's own measurements are consistent with
+it.
+
+## New, as far as we could find
+
+### 1. The completeness direction, machine-checked in Lean (proved)
+
+Colour refinement has two directions:
+- **Soundness, or invariance:** isomorphic graphs get the same colours.
+- **Completeness, or identification:** on a class `X`, the same colours
+  imply isomorphism.
+
+Existing Lean work on Weisfeiler–Leman proves the first direction. The
+DeepMind *formal-papers* library proves `wlColor_iso` and
+`wlColorMultiset_iso`, together with results on GNN expressivity. The
+*atlas-lean* project defines WL identification and dimension, but lists
+the identification results as "wanted", that is, not proved. We found no
+Lean proof of completeness for any class.
+
+This repository proves completeness for the following classes, with only
+the axioms `propext`, `Quot.sound` and `Classical.choice`:
+
+| theorem | class | file |
+| --- | --- | --- |
+| `iso_iff_bisim_bijectiveRel` | isomorphism = bisimulation + bijection (any `E`) | `IsoBisim.lean` |
+| `iso_iff_exists_tuple` | `IR_k`: discrete after `k` individualisations | `IRDepth.lean` |
+| `IsOutTree.hangingAfter` | out-trees, including infinite ones, with `k = 1` | `Hanging.lean` |
+| `iso_iff_exists_assemblable` | pinned core with hanging out-trees | `Hanging.lean` |
+| `iso_iff_exists_layered` | undirected pendant trees on a pinned core | `Layered.lean` |
+| **`tree_iso_iff`** | **undirected trees of any cardinality, one individualisation** | `Rooted.lean` |
+
+The closest formal work is in Isabelle/HOL. Banković, Drecun and Marić
+verify McKay and Piperno's canonical-labelling *scheme*: a search tree with
+certificates of (non-)isomorphism. That result is general, but it describes
+a search procedure. It does not say for which classes refinement alone, or
+refinement with a bounded number of individualisations, decides
+isomorphism. A recent paper (arXiv 2611.18391) shows that colour refinement
+distinguishes connected rooted outerplanar graphs. We could not confirm
+whether that paper includes a formal proof.
+
+`tree_iso_iff` is a classical fact, due to Edmonds and to Immerman and
+Lander, restated in a form that applies to any `H` and to trees of any
+cardinality:
+
+> For a labelled undirected tree `T` and any node `c`, `T ≅ H` iff for some
+> node `b` of `H`, counting bisimilarity with `c` individualised against `b`
+> and each node's distance from `c` (resp. `b`) added to its label passes
+> the local layered-assembly check.
+
+Its proof uses Mathlib's `SimpleGraph.IsTree`. Path uniqueness gives each
+node a unique parent in the breadth-first layering. Adjacent nodes cannot
+lie at the same distance, because the shortest path to one would extend to
+a second path to the other.
+
+### 2. A local assembly principle that also covers infinite graphs (proved)
+
+`iso_of_assemblable` (`Hanging.lean`) and `iso_of_layeredAssemblable`
+(`Layered.lean`) hold for any counting bisimulation `R` between digraphs of
+any cardinality. Suppose `R` is bi-unique on a core, and that outside the
+core every node has a unique parent in the layer below and is reached from
+the core. Then an isomorphism exists. It is built along `R`'s local
+successor bijections.
+
+These statements are not about finite colour counts. Finite colour-count
+arguments, such as amenability, do not apply to infinite graphs. For rooted
+trees the statement is folklore in modal logic: graded-bisimilar unravelled
+trees are isomorphic. The general form, with pinned cores, layers and edges
+back to the parent, is one we have not found stated.
+
+For directed graphs the local check adds strict power over the refinement
+it uses, because that refinement sees successors only. For example, take
+pinned `p` and `q` with `p → x` and `q → y`, where `x` and `y` are sinks.
+Its graded-bisimilar partner `p → x`, `q → x`, with `y` isolated, passes
+every successor count but fails the unique-parent check. A formal version
+of this example is not done yet.
+
+### 3. Verified kernels, each tied to a theorem (proved and measured)
+
+The kernels in `bench/pia/Bisim.pia` are proved by `piac --verify` to be
+memory safe and free of overflow on every input. There are 477 goals, none
+failed. They cover refinement to the fixpoint, the hanging check and the
+layered check (`layered_side`). Each Python procedure in `bench/ir.py`
+names the Lean theorem it implements:
+
+| procedure | theorem |
+| --- | --- |
+| `decide` | `iso_iff_exists_tuple` |
+| `decide_hanging` | `iso_iff_exists_assemblable` |
+| `decide_layered` | `iso_iff_exists_layered` |
+| `decide_rooted` | `iso_iff_exists_rooted` and `tree_iso_iff` |
+
+All of them agree with brute-force isomorphism on 600 to 1200 small graphs
+each. At scale they agree with known truth or with VF2++: 1230 pairs at
+n ≤ 1600 with 0 disagreements. `decide_rooted` decides random trees with
+6400 nodes in about 10 ms, always with `k = 1`.
+
+The gap that remains in this chain is cited, not proved: that the stable
+colouring the kernels compute *is* counting bisimilarity (#18). The
+kernels' functional correctness is also open (#8).
+
+## Not new, and not claimed
+
+- **Polynomial time.** Trees are decidable in linear time (Aho, Hopcroft
+  and Ullman). Colour refinement identifies exactly the *amenable* graphs,
+  and these are recognisable in `O((n + m) log n)` (Arvind, Köbler, Rattan
+  and Verbitsky). With `k` individualisations, refinement decides its class
+  in `n^O(k)`. Our classes sit inside these known ones.
+  - *Measured*: every undirected graph on ≤ 7 nodes in the layered class
+    with `k = 0` is amenable. We checked all 1252 graphs of the atlas
+    against every other graph of the same order.
+- **Speed.** Mature tools such as nauty, Traces and VF2++ are faster in
+  general. Our kernels take milliseconds on our families, but we do not
+  claim a speed record.
+- **Beyond refinement.** CFI graphs leave every class here, as they leave
+  every fixed `IR_k`. Refinement alone cannot reach all of P (see
+  `iso-in-p.md`).
+
+## What would strengthen the claim
+
+- A formal bridge to amenability: in Lean, show that undirected layered
+  graphs with `k = 0` are identified by colour counts alone (#30). This
+  would turn the measurement above into a theorem.
+- #18 (refinement computes counting bisimilarity) and #8 (kernel
+  correctness). Together they would give an end-to-end verified decision
+  procedure for trees.
+- The directed counterexample of section 2, formalised.
+- Twin components (#28) and incremental refinement (#25).
+
+## Sources
+
+- V. Arvind, J. Köbler, G. Rattan, O. Verbitsky, *Graph Isomorphism, Color
+  Refinement, and Compactness*, Computational Complexity 2017;
+  [arXiv 1502.01255](https://arxiv.org/pdf/1502.01255),
+  [ECCC TR15-032](https://eccc.weizmann.ac.il/report/2015/032/).
+- M. Banković, I. Drecun, F. Marić, *A proof system for graph
+  (non)-isomorphism verification*, LMCS 2023;
+  [arXiv 2112.14303](https://arxiv.org/pdf/2112.14303).
+- [*Color Refinement Distinguishes Connected Rooted Outerplanar
+  Graphs*](https://arxiv.org/pdf/2611.18391), arXiv 2611.18391.
+- Lean WL formalisations:
+  [google-deepmind/formal-papers](https://github.com/google-deepmind/formal-papers)
+  (`PaperLib/Combinatorics/SimpleGraph/WeisfeilerLehman.lean`) and
+  [facebookresearch/atlas-lean](https://github.com/facebookresearch/atlas-lean)
+  (`CSLibExt/Computability/WLIdentification.lean`).
+- M. Otto, *Graded modal logic and counting bisimulation*,
+  [arXiv 1910.00039](https://arxiv.org/pdf/1910.00039).
+- [Colour refinement algorithm](https://en.wikipedia.org/wiki/Colour_refinement_algorithm),
+  Wikipedia.

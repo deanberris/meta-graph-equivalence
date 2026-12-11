@@ -212,6 +212,7 @@ METHODS = {
     "ir": (ir.witness, ir.decide),
     "hanging": (ir.hanging_witness, ir.decide_hanging),
     "layered": (ir.layered_witness, ir.decide_layered),
+    "rooted": (ir.rooted_witness, ir.decide_rooted),
 }
 
 
@@ -245,7 +246,7 @@ def main() -> None:
     ap.add_argument("--workloads", default="gnp_half,gnp_sparse,regular3,tree,cfi")
     ap.add_argument("--kmax", type=int, default=4)
     ap.add_argument("--trials", type=int, default=5)
-    ap.add_argument("--methods", default="ir", help="ir, hanging and/or layered, comma separated")
+    ap.add_argument("--methods", default="ir", help="ir, hanging, layered and/or rooted, comma separated")
     ap.add_argument("--out", default="ir_results.csv")
     ap.add_argument("--check-max", type=int, default=800, help="largest n checked against networkx")
     args = ap.parse_args()

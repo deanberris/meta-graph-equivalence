@@ -431,3 +431,87 @@ def decide_layered(g: CSR, h: CSR, lg: np.ndarray, lh: np.ndarray, as_: list[int
         return False
 
     return search([])
+
+
+# --- Rooted layers (`MetaGraph/Rooted.lean`): layers from the tuple itself ---
+
+def rooted_witness(g: CSR, labels: np.ndarray, kmax: int, count: Count) -> list[int] | None:
+    """A tuple at which G is `RootedLayered` (layers = distance from the
+    tuple). Start from a node of the smallest refinement cell (for a tree,
+    the centre's cell; `SimpleGraph.IsTree.rootedLayered` says any node
+    works), then add a node where the conditions fail, from the smallest
+    cell, until they hold."""
+    blk, k = stable(g, colouring(labels, [], kmax + 1), count)
+    sizes = np.bincount(blk, minlength=k)
+    chosen = [int(np.argmin(sizes[blk]))]
+    while True:
+        z = np.zeros(g.n, np.uint8)
+        z[chosen] = 1
+        ok, d = layered_side(g, z)
+        if ok:
+            return chosen
+        if len(chosen) == kmax:
+            return None
+        bad = layered_bad(g, d)
+        bad[chosen] = False
+        cand = np.flatnonzero(bad)
+        if cand.size == 0:
+            return None
+        chosen.append(int(cand[np.argmin(sizes[blk[cand]])]))
+
+
+def decide_rooted(g: CSR, h: CSR, lg: np.ndarray, lh: np.ndarray, as_: list[int],
+                  count: Count) -> bool:
+    """`iso_iff_exists_rooted` (for trees, `tree_iso_iff`): G ≅ H iff some
+    tuple bs makes `LayeredAssemblable` hold for counting bisimilarity of
+    `rootedRel`, with each side's layers measured from its own tuple.
+    Candidates bs are pruned by plain individualisation, which an
+    isomorphism always passes (`iso_iff_exists_individualise`)."""
+    n1, n2 = g.n, h.n
+    if n1 != n2:
+        return False
+    s = P.sum_csr(g, h)
+    ids = P.dense_ids(np.concatenate([lg, lh])).astype(np.uint64)
+    offset = np.uint64(len(as_) + 1)
+    zg = np.zeros(n1, np.uint8)
+    zg[as_] = 1
+    okg, dg = layered_side(g, zg)
+    if not okg:
+        raise ValueError("G is not rooted-layered at as")
+
+    def colours(lab: np.ndarray, bs: list[int]) -> np.ndarray:
+        c = lab * offset
+        for i, (a, b) in enumerate(zip(as_, bs)):
+            c[a] += np.uint64(i + 1)
+            c[n1 + b] += np.uint64(i + 1)
+        return stable(s, c, count)[0]
+
+    def leaf(bs: list[int]) -> bool:
+        zh = np.zeros(n2, np.uint8)
+        zh[bs] = 1
+        okh, dh = layered_side(h, zh)
+        if not okh:
+            return False
+        d = np.concatenate([dg, dh]).astype(np.uint64)
+        lab = P.dense_ids(ids * np.uint64(n1 + n2 + 1) + d).astype(np.uint64)
+        blk = colours(lab, bs)
+        m = int(blk.max()) + 1
+        left = np.bincount(blk[:n1], minlength=m)
+        right = np.bincount(blk[n1:], minlength=m)
+        pair = (left == 1) & (right == 1)
+        return bool(pair[blk[as_]].all() and pair[blk[n1 + np.array(bs)]].all())
+
+    def search(bs: list[int]) -> bool:
+        blk = colours(ids, bs)
+        m = int(blk.max()) + 1
+        if (np.bincount(blk[:n1], minlength=m) != np.bincount(blk[n1:], minlength=m)).any():
+            return False
+        if len(bs) == len(as_):
+            return leaf(bs)
+        a = as_[len(bs)]
+        for b in np.flatnonzero(blk[n1:] == blk[a]):
+            if search(bs + [int(b)]):
+                return True
+        return False
+
+    return search([])

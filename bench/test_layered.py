@@ -47,6 +47,7 @@ def main() -> None:
     rng = random.Random(2022)
     fams = [random_graph, random_tree, core_with_pendants, random_digraph]
     ks = {f.__name__: [] for f in fams}
+    rooted = {f.__name__: [] for f in fams}
     total = 0
     for trial in range(1200):
         fam = fams[trial % len(fams)]
@@ -70,12 +71,21 @@ def main() -> None:
         w = ir.layered_witness(G, LG, n, c)
         assert w is not None, (sg, lg)
         ks[fam.__name__].append(len(w))
+        truth = brute_iso(sg, sh, lg, lh)
         got = ir.decide_layered(G, H, LG, LH, w, c)
-        assert got == brute_iso(sg, sh, lg, lh), (sg, sh, lg, lh, w)
+        assert got == truth, (sg, sh, lg, lh, w)
+        wr = ir.rooted_witness(G, LG, n, c)  # `MetaGraph/Rooted.lean`
+        if wr is not None:
+            rooted[fam.__name__].append(len(wr))
+            assert ir.decide_rooted(G, H, LG, LH, wr, c) == truth, (sg, sh, lg, lh, wr)
+        elif fam is random_tree:
+            raise AssertionError(("a tree is rooted-layered at one node", sg))
         total += 1
     print(f"ok: {total} small instances, layered decision == brute-force isomorphism")
     for name, v in ks.items():
-        print(f"  {name:20s} max k = {max(v)}, mean k = {sum(v) / len(v):.2f}")
+        r = rooted[name]
+        print(f"  {name:20s} max k = {max(v)}, mean k = {sum(v) / len(v):.2f}; rooted: "
+              f"{len(r)} with a witness, max k = {max(r)}")
 
 
 if __name__ == "__main__":
