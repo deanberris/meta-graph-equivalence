@@ -1,10 +1,12 @@
-"""Check of rooted isomorphism with mixed operands (#42, MetaGraph/Mixed.lean).
+"""Check of rooted isomorphism with mixed operands (#42, #45;
+MetaGraph/Mixed.lean, MetaGraph/MixedTies.lean).
 
 Labels 0 and 1 are commutative operations (operands as a multiset); 2 and 3
-are ordered. On small random rooted graphs, `ir.mixed_iso` (invariant keys,
-the Pia kernel `canon_operands`, then the certified traversal `port_iso`)
-must agree with brute force whenever it does not report a tie. Ties are
-counted. Then timing on a large DAG.
+are ordered. On small random rooted graphs, `ir.mixed_iso` (order-aware keys,
+the Pia kernel `canon_operands`, the certified traversal `port_iso`, and
+individualisation on a tie) must agree with brute force. The number of marks
+each pair needed is counted, and the old keys without marks are run alongside
+to count the ties #45 resolves. Then timing on a large DAG.
 """
 
 import itertools
@@ -76,6 +78,9 @@ def perturb(rng, succ, lab):
 def main():
     rng = np.random.default_rng(42)
     stats = {"iso": 0, "not": 0, "tie": 0}
+    marks = {}
+    old_ties = 0
+    tries = 0
     for t in range(2000):
         n = int(rng.integers(1, 8))
         s1 = random_rooted(rng, n, acyclic=bool(t % 2))
@@ -83,19 +88,30 @@ def main():
         s2, l2 = copy(rng, s1, l1)
         if t % 3:
             s2, l2 = perturb(rng, s2, l2)
-        verdict, f = ir.mixed_iso(CSR.of_lists(s1), l1, 0, CSR.of_lists(s2), l2, 0, COMM)
+        g1, g2 = CSR.of_lists(s1), CSR.of_lists(s2)
+        st = {}
+        verdict, f = ir.mixed_iso(g1, l1, 0, g2, l2, 0, COMM, stats=st)
         stats[verdict] += 1
+        marks[st.get("marks", 0)] = marks.get(st.get("marks", 0), 0) + 1
+        tries += st.get("tries", 0)
+        old_ties += ir.mixed_iso(g1, l1, 0, g2, l2, 0, COMM, max_marks=0)[0] == "tie"
         if verdict != "tie":
             assert (verdict == "iso") == brute(s1, l1, s2, l2), (t, verdict)
-    print(f"ok: 2000 rooted mixed pairs; decided ones agree with brute force: {stats}")
+    print(f"ok: 2000 rooted mixed pairs agree with brute force: {stats}")
+    print(f"  ties with order-aware keys and no marks: {old_ties}; "
+          f"pairs by marks needed: {dict(sorted(marks.items()))}; candidates tried: {tries}")
 
     n = 1_000_000
     succ = random_rooted(rng, n, acyclic=True)
     lab = rng.integers(0, 4, n).astype(np.uint64)
     g0 = CSR.of_lists(succ)
-    verdict, _ = ir.mixed_iso(g0, lab, 0, CSR.of_lists(copy(rng, succ, lab)[0]),
-                              copy(rng, succ, lab)[1], 0, COMM)
-    print(f"raw random DAG, n={n}: {verdict} (many distinct but identical leaves)")
+    rs, rl = copy(rng, succ, lab)
+    st = {}
+    t0 = time.perf_counter()
+    verdict, _ = ir.mixed_iso(g0, lab, 0, CSR.of_lists(rs), rl, 0, COMM, max_passes=4, stats=st)
+    t1 = time.perf_counter()
+    print(f"raw random DAG, n={n}: {verdict} after {st['passes']} passes in "
+          f"{t1 - t0:.1f} s (many distinct but identical leaves: value-number first)")
     # value numbering first (#37): no two distinct nodes are counting bisimilar
     q, ql, qr = ir.gvn_normal_form(g0, lab, 0)
     qs = [q.adj[q.off[x]:q.off[x + 1]].tolist() for x in range(q.n)]
