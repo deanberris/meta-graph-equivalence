@@ -69,8 +69,9 @@ Three theorems hold for every shape. All are proved in Lean.
   as the induced equivalence, is standard (Aczel and Mendler 1989; Rutten,
   "Universal coalgebra", 2000).
 - Partition refinement generic in the functor exists (Dorsch, Milius,
-  Schröder and Wißmann, "Efficient coalgebraic partition refinement",
-  2017).
+  Schröder and Wißmann, "Efficient Coalgebraic Partition Refinement",
+  CONCUR 2017; journal version "Efficient and Modular Coalgebraic
+  Partition Refinement", LMCS 2020). See `related-work.md`.
 - So the pattern itself is not new. What is here is a small, axiom-light
   Lean statement of the part the compiler setting uses, with `sim` as a
   parameter, and the instances tied to verified kernels.

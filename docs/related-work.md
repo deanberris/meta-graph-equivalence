@@ -1,0 +1,102 @@
+# Related published work: a reference check
+
+Checked on 2026-12-11 by web search. Open directions: #62.
+
+How to read the status column:
+
+- **confirmed**: authors, title, venue and the claim we rely on were found
+  in a publisher, arXiv or repository record.
+- **secondary**: the claim was found only in later papers or an
+  encyclopedia that cite the source.
+- **details unread**: the record was found, but the full text could not be
+  opened from this session, so anything beyond the abstract is not checked.
+- **not checked**: still cited from memory.
+
+Nothing here is proved in this repository.
+
+## Corrections made to earlier notes
+
+- The journal version of the generic partition refinement paper has a
+  different title and author order from the conference paper:
+  "Efficient and Modular Coalgebraic Partition Refinement" (Wißmann,
+  Dorsch, Milius, Schröder, LMCS 16(1), 2020). `generalities.md` now gives
+  both.
+- Neuen and Schweitzer's lower bound is an arXiv preprint of 2017 and a
+  STOC paper of 2018. `iso-in-p.md` said only 2017.
+- The `O((m + n) log n)` bound for colour refinement is credited to Cardon
+  and Crochemore (1982) and Paige and Tarjan (1987); Berkholz, Bonsma and
+  Grohe made the result canonical and proved a matching lower bound for a
+  broad class of algorithms.
+
+## Work closest to the claims here
+
+| Topic | Source | What it does | Relation to this repository | Status |
+| --- | --- | --- | --- | --- |
+| Refinement generic in the observation | Dorsch, Milius, Schröder, Wißmann, *Efficient Coalgebraic Partition Refinement*, CONCUR 2017; journal version LMCS 2020 | One partition refinement algorithm for coalgebras of many functors; instances match the best known bounds for transition systems, Markov chains, automata and colour refinement | The `Shape` generalisation is the same idea. It is not new as mathematics. Theirs covers cyclic systems in `O(m log n)`; ours states the acyclic one-pass case with "same observation" as a parameter and checks it in Lean | confirmed |
+| Same, faster in practice | Jacobs, Wißmann, *Fast Coalgebraic Bisimilarity Minimization*, POPL 2023 | Generic minimisation with `O(m log n)` calls to a functor-specific action | A baseline we have not run | confirmed |
+| Certificates for (in)equivalence | Wißmann, Milius, Schröder, *Explaining Behavioural Inequivalence Generically in Quasilinear Time* (arXiv 2105.00669); LMCS version *Quasilinear-time Computation of Generic Modal Witnesses for Behavioural Inequivalence* | Distinguishing formulas as certificates of inequivalence, in `O((m + n) log n)`; equivalence is certified by a coalgebra morphism | Our `check_equitable` certificate is the morphism kind. Our first-mismatch report is weaker than a distinguishing formula: it gives a place, not a reason. We found no checker of such certificates verified in a proof assistant; that is an absence in our search, not a claim that none exists | confirmed |
+| Certificates for isomorphism | Banković, Drecun, Marić, *A proof system for graph (non)-isomorphism verification*, LMCS 19(1), 2023 | McKay and Piperno's canonical labelling as a proof system; certificates checked by an independent checker; central results in Isabelle/HOL | The closest verified work on isomorphism. Theirs covers general graphs and a full search; ours covers classes where refinement or one pass suffices, with kernels proved for cost | confirmed |
+| Comparing two compilers' output by value graphs | Tristan, Govereau, Morrisett, *Evaluating Value-Graph Translation Validation for LLVM*, PLDI 2011 | Both functions become one value graph with maximal sharing, in a gated SSA form; normalising rewrites are applied until nothing changes; equal roots mean equivalent | The closest compiler prior art to `docs/region-ir.md`. Same family: sharing plus normalisation. Ours adds a node correspondence, a first-mismatch report, groups as multisets and proved kernels, on a synthetic IR; theirs runs on real LLVM with many rewrite rules | details unread |
+| Same question by equality saturation | Stepp, Tate, Lerner, CAV 2011 (cited by the above) | Translation validation for LLVM by saturating with equalities | One instruction for several, which we do not model, is what such rewriting handles | secondary |
+| Value numbering as partitioning | Alpern, Wegman, Zadeck, *Detecting Equality of Variables in Programs*, POPL 1988 | Conservative detection of equal values across control structures, in almost linear time | Value numbering as an equivalence on a value graph is the compiler form of bisimilarity used here. How the paper partitions is not checked | details unread |
+| Common subexpressions | Downey, Sethi, Tarjan, *Variations on the Common Subexpression Problem*, JACM 27(4), 1980 | Congruence closure on graphs with ordered successors | The ordered-operand case. Whether it treats commutative operators is not checked | details unread |
+| Regions and loops without back edges | Reissmann, Meyer, Bahmann, Själander, *RVSDG: An Intermediate Representation for Optimizing Compilers* (arXiv 1912.05036) | Nodes that contain regions; a theta node is a tail-controlled loop whose body runs at least once, with loop variables routed through it | Our entry/exit nodes with `carry` and `latch` are the same device, and our loop counts also start at 1 | confirmed |
+| Hashing up to a non-trivial equivalence | Maziarz, Ellis, Lawrence, Fitzgibbon, Peyton Jones, *Hashing Modulo Alpha-Equivalence*, PLDI 2021 | Finds all classes of subexpressions equal up to renaming of bound variables | An instance of "E is a parameter" that our local canonicaliser does not cover: the canonical form there depends on context | confirmed |
+| Unique representation of cyclic terms | Mauborgne, *An Incremental Unique Representation for Regular Trees*, Nordic Journal of Computing, 2000 | Maximal sharing for infinite regular trees; equality in constant time | Hash-consing for the cyclic case, where we fall back to refinement rounds | confirmed |
+| Equivalence of ML compute graphs | Bang, Nam, Chun, Jhoo, Lee, *SMT-Based Translation Validation for Machine Learning Compiler*, CAV 2022 | Validates MLIR passes with an SMT encoding of tensor operations and loops | Semantic and far more general than the BERT overlay, at solver cost | confirmed |
+| Same, at scale | *Verifying Computational Graphs in Production-Grade Distributed Machine Learning Frameworks* (Scalify), arXiv 2509.10694 | Equality saturation with Datalog-style reasoning; reports models up to Llama-3.1-405B in minutes and maps discrepancies back to source | The published point of comparison for the BERT experiment. Ours is structural equality up to a one-for-one respelling only | confirmed |
+| Signature-based refinement | Blom and Orzan, distributed bisimulation reduction by signatures (2003) | Partition refinement by recomputing a signature per state until a fixpoint | Our hashed rounds are this technique | secondary |
+| Rank-based bisimulation | Dovier, Piazza, Policriti, *An efficient algorithm for computing bisimulation equivalence*, TCS 2004 (conference version CAV 2001) | Linear time on well-structured (acyclic) graphs | The one-pass case is theirs; we prove it and bound the kernel's cost | confirmed |
+| Canonical colour refinement | Berkholz, Bonsma, Grohe, *Tight Lower and Upper Bounds for the Complexity of Canonical Colour Refinement*, Theory of Computing Systems (arXiv 1509.08251) | Canonical stable colouring in `O((m + n) log n)` | Background for the cost comparison | confirmed |
+| Graphs identified by colour refinement | Arvind, Köbler, Rattan, Verbitsky, *Graph Isomorphism, Color Refinement, and Compactness*, Computational Complexity 26(3), 2017 | Amenable graphs: recognisable in `O((n + m) log n)`; trees are amenable | As cited in `contribution.md` | confirmed |
+| Limits of the method | Neuen, Schweitzer, *An exponential lower bound for individualization-refinement algorithms for graph isomorphism*, STOC 2018 | Asymmetric graphs on which every such algorithm takes `2^Ω(n)` | As cited in `iso-in-p.md` | confirmed |
+| Hardness on DAGs | Zemlyachenko, Korneenko, Tyshkevich, *Graph isomorphism problem*, J. Soviet Math. 29(4), 1985 | Isomorphism of directed acyclic graphs is as hard as graph isomorphism | As cited in `findings.md` | secondary |
+| Counting bisimulation | Otto, *Graded modal logic and counting bisimulation*, arXiv 1910.00039 | Graded modal logic is the counting-bisimulation-invariant fragment | As cited | confirmed |
+| Outerplanar graphs | *Color Refinement Distinguishes Connected Rooted Outerplanar Graphs*, arXiv 2611.18391 | Title and outline found | The statement we rely on was not re-read | details unread |
+| Weisfeiler–Leman in Lean | `google-deepmind/formal-papers` (`PaperLib/Combinatorics/SimpleGraph/WeisfeilerLehman.lean`); `facebookresearch/atlas-lean` (`CSLibExt/Computability/WLIdentification.lean`); also `lukeyf/ilg-wl` (arXiv 2609.16412) | Lean 4 developments about WL refinement | Both cited files exist at those paths; their contents were not re-read. The third was found in this check | confirmed (existence) |
+
+## Not checked in this round
+
+Aczel and Mendler 1989; Rutten 2000; Babai 2016; Cai, Fürer and Immerman
+1992; Aho, Hopcroft and Ullman 1974; McKay and Piperno 2014; Ambler et al.
+1973; Barrow and Burstall 1976; Clarke et al. 2000.
+
+## What this changes in the claims
+
+- The generalisation to any observation (`Shape`) is a mechanised
+  restatement of a known idea, not a new one. `findings.md` and
+  `generalities.md` already said the pattern is not new; the journal
+  reference is now right.
+- The region comparison has direct published relatives in translation
+  validation. What remains particular to this repository is the
+  combination: a linear structural check with a node correspondence and a
+  first mismatch, group order as a multiset, and kernels with proved cost
+  bounds. Whether that combination is new cannot be settled without
+  reading the two unread primary sources (#62).
+- For compute graphs of ML models, published tools decide a much stronger
+  (semantic) equivalence. The BERT result here should be described as a
+  fast structural pre-check, not as a competitor.
+
+## Sources
+
+- https://arxiv.org/abs/1705.08362 and https://arxiv.org/abs/1806.05654
+- https://arxiv.org/abs/2204.12368
+- https://arxiv.org/abs/2105.00669 and https://arxiv.org/abs/2203.11175
+- https://arxiv.org/abs/2112.14303 and https://lmcs.episciences.org/8898
+- https://doi.org/10.1145/1993498.1993533
+- https://research.ibm.com/publications/detecting-equality-of-variables-in-programs
+- https://projects.csail.mit.edu/jacm/References/downeyst1980:758.html
+- https://arxiv.org/abs/1912.05036
+- https://arxiv.org/abs/2105.02856
+- https://www.di.ens.fr/~mauborgn/publi/njc7.pdf
+- https://doi.org/10.1007/978-3-031-13188-2_19
+- https://arxiv.org/abs/2509.10694
+- https://arxiv.org/abs/0912.2550 (follow-up that describes the signature method)
+- https://air.uniud.it/handle/11390/877173
+- https://arxiv.org/abs/1509.08251
+- https://arxiv.org/abs/1502.01255
+- https://arxiv.org/abs/1705.03283
+- https://en.wikipedia.org/wiki/Graph_isomorphism_problem
+- https://arxiv.org/abs/1910.00039
+- https://arxiv.org/abs/2611.18391
+- https://arxiv.org/abs/2609.16412
