@@ -345,3 +345,14 @@ and files it produced.
         candidates tried 857 → 58, backtracking isomorphic pairs 117 → 1.
     - Not done: a class proved to have the orbit property, and order-aware
       keys on cyclic graphs. New direction: #49.
+29. **Go the other direction: find the generalities.** (2026-12-11)
+    - The set, multiset, tuple and mixed cases are instances of one
+      structure, `Shape` (observations, renaming, and a relation `sim` for
+      "same observation").
+    - Proved for every shape: `key_invariant_of_hom`, `hom_unique`,
+      `exists_quotient`, `quotient_wellDef`. The #45 theorem follows as an
+      instance (`key_invariant_mixed`).
+    → `MetaGraph/Shape.lean`, `docs/generalities.md`.
+    - The coalgebraic view is from the literature; the doc says so.
+    - New direction: #51 (converse, iso = equivalence + bijection,
+      individualisation, E as a shape, a generic kernel).
