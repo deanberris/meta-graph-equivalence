@@ -254,10 +254,24 @@ Still open:
   - Measured on the same 2000 pairs: order-aware keys cut the ties from 70
     to 29, and one mark resolves each of the 29 (40 candidates tried in
     all). Every pair is now decided and agrees with brute force.
-  - Not claimed: a polynomial bound on the search. It is exponential in
-    the number of marks in the worst case. On a raw 10⁶-node DAG, with
-    many identical leaves, it stops at its pass limit; value numbering
-    first removes every tie (`noTies_of_extensional`). See #47.
+- **Cutting down the search** (#47, `MetaGraph/MixedSearch.lean`):
+  - Keys that also look at a node's users are invariant
+    (`key_invariant_of_downWellDefined`), and invariant keys can join the
+    labels (`MixedIso.relabel`), so passes up and down can alternate. On a
+    tie, `ir.mixed_iso` runs one round of this before it marks anything.
+  - Candidates in one automorphism orbit succeed or fail together
+    (`mark_of_automorphism`). When equal keys mean one orbit, any candidate
+    decides and the search never backtracks
+    (`mixedIso_iff_mark_of_orbit`); the cost is one pass per mark.
+  - Measured on the 2000 small pairs: pairs needing a mark fall from 29 to
+    12. On 300 DAGs of 20 to 160 nodes with a third of the values
+    duplicated, pairs needing a mark fall from 153 to 44, candidates tried
+    from 857 to 58, and isomorphic pairs that backtracked from 117 to 1.
+    Both settings give the same verdicts.
+  - Not claimed: a polynomial bound on the search. No class of graphs is
+    proved to have the orbit property; see #49. On a raw 10⁶-node DAG,
+    with many identical leaves, the search still stops at its pass limit;
+    value numbering first removes every tie (`noTies_of_extensional`).
 
 Still open:
 

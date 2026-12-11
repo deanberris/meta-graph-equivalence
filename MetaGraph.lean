@@ -24,3 +24,4 @@ import MetaGraph.Ports
 import MetaGraph.PortSpec
 import MetaGraph.Mixed
 import MetaGraph.MixedTies
+import MetaGraph.MixedSearch
