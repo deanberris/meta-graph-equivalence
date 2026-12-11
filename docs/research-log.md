@@ -65,3 +65,17 @@ and files it produced.
       node once the tuple `as` is individualised). `iso_iff_exists_tuple`
       proves that isomorphism with any `H` is then decided by `n^|as|`
       counting-refinement fixpoints.
+14. **Work on #20: IR_k modulo twins.** (2026-12-11)
+    - `MetaGraph/Hanging.lean` proves a class that contains both `IR_k` and
+      rooted trees.
+    - `iso_of_assemblable` (no class assumption): suppose a counting
+      bisimulation `R` has *bi-unique* pairs (each is the other's only
+      partner). Suppose also that, outside those pairs, every node has one
+      parent and every node is reachable from a pair. Then an isomorphism
+      exists, assembled from the local successor bijections.
+    - `HangingAfter G κ as` and `iso_iff_exists_assemblable`: if `G` is
+      hanging after `as`, then isomorphism is decided by `|W|^|as|` checks
+      of that condition.
+    - Inclusions: `DiscreteAfter.hangingAfter` and `IsOutTree.hangingAfter`
+      (with k = 1).
+    → `MetaGraph/Hanging.lean`.
