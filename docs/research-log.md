@@ -410,3 +410,28 @@ and files it produced.
       signature kernels, and the hand transcription of Pia contracts into
       Lean structures.
     - New direction: #56.
+33. **A region IR with two compilers, and BERT overlaid on it.**
+    (2026-12-11)
+    - Direction: the target IR has copy, compute, transform and loop, no
+      branches, reorderable groups at one dependency level, one-for-one
+      respelling between compilers, a first-mismatch report; regions are
+      an entry node and an exit node; overlay BERT with a built-in MATMUL
+      and SIMD; assume unlimited registers and memory.
+    - Model and translation to a rooted acyclic meta-graph (exit nodes
+      commutative, carry/latch nodes for loop-carried values).
+    → `bench/regions.py`, `docs/region-ir.md`.
+    - BERT-base, BERT-large and a 64,041-instruction scale-up, emitted by
+      two compilers: isomorphic in one key pass, no search.
+    → `bench/bert_regions.py`.
+    - Gap found: with indistinguishable weights the heads tie, because
+      the user pass of #47 ignores operand positions. Closed by the Pia
+      kernel `rank_users_ported` and `key_invariant_of_portedDown`.
+    → `MetaGraph/PortedUsers.lean`.
+    - First mismatch: `exists_local_mismatch`.
+    → `MetaGraph/Mismatch.lean`.
+    - 1304 Pia goals prove; `bench/test_regions.py` agrees with a
+      kernel-free reference on 600 programs and 597 mutations.
+    - Not covered: the translation is unproved Python; repeated identical
+      instructions can exhaust the search ("tie"); commutative nodes wider
+      than 64 operands use an unproved numpy sort.
+    - New direction: #59.

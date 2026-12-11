@@ -96,6 +96,9 @@ interface C @abi(c) = sig
   let canon_rank : (off : [u32]) -> (adj : [u32]) -> (slot : [u32]) -> (clab : [u64])
     -> (order : [u32]) -> (cadj : inout mutable [u32]) -> (col : inout mutable [u64])
     -> (pos : inout mutable [u32]) -> bool
+  let rank_users_ported : (off : [u32]) -> (adj : [u32]) -> (order : [u32]) -> (base : [u64])
+    -> (comm : [u8]) -> (col : inout mutable [u64]) -> (acc : inout mutable [u64])
+    -> (fin : inout mutable [u8]) -> bool
   let check_fn : (key : [u64]) -> (blk : [u32]) -> (ord : [u32]) -> (inv : [u32]) -> bool
   let check_round : (off : [u32]) -> (adj : [u32]) -> (blk : [u32]) -> (sgn : [u64])
     -> (nblk : [u32]) -> (ord : [u32]) -> (inv : [u32]) -> bool
@@ -1912,3 +1915,72 @@ let check_round (off : [u32]) (adj : [u32]) (blk : [u32]) (sgn : [u64]) (nblk : 
   else if shape_ok off adj (len blk) then
     sig_ok off adj blk sgn && check_fn sgn nblk ord inv
   else false
+
+(* ---- Keys over users that see operand positions (issue #58) ---- *)
+
+(** Push the colour of the user `x` to its operands in `lo .. hi`: as it is
+    when `x` is commutative, tagged with the operand position otherwise.
+    Fails if an operand is out of range or already finished. *)
+let push_slice (adj : [u32]) (fin : [u8]) (acc : inout mutable [u64])
+    (c : u64) (ordered : bool) (lo : usize) (hi : usize) : bool
+  requires lo <= hi && hi <= len adj
+  ensures len acc = old (len acc)
+  costs iterations <= hi - lo
+=
+  let ok : mutable bool = true in
+  for k in lo .. hi
+    invariant len acc = old (len acc)
+    invariant spent iterations <= k - lo
+  do
+    let y = adj.[k] in
+    if y < len acc && y < len fin && fin.[y] = 0 then (
+      let j : u64 = k - lo in
+      if ordered then acc.[y] <- wadd acc.[y] (mix (wadd (mix (wadd c 1)) (wadd j 1)))
+      else acc.[y] <- wadd acc.[y] (mix (wadd c 1)))
+    else ok <- false
+  done;
+  ok
+
+(** Keys over users with operand positions (issue #58). `order` lists the
+    nodes users first. A node's colour is a hash of its base key and the
+    multiset of its uses: the user's colour alone when the user is
+    commutative, the user's colour with the operand position when it is
+    ordered. So two operands of `concat` get different colours although two
+    members of a group do not. This is the well-definedness of
+    `PortedDown` (MetaGraph/PortedUsers.lean), whose keys every mixed
+    isomorphism preserves. Fails unless every user comes before its
+    operands in `order`. Proved: memory safety and 2n + m iterations. *)
+let rank_users_ported (off : [u32]) (adj : [u32]) (order : [u32]) (base : [u64])
+    (comm : [u8]) (col : inout mutable [u64]) (acc : inout mutable [u64])
+    (fin : inout mutable [u8]) : bool
+  costs iterations <= 2 * len col + len adj
+=
+  let n = len col in
+  if n >= max u32 || len acc <> n || len fin <> n || len order <> n || len base <> n
+     || len comm <> n || len off <> n + 1 then false
+  else (
+    for x in 0 .. n
+      invariant len acc = n && len fin = n
+      invariant spent iterations <= x
+    do acc.[x] <- 0; fin.[x] <- 0 done;
+    let ok : mutable bool = true in
+    let used : mutable usize = 0 in
+    for i in 0 .. n
+      invariant len acc = n && len fin = n && len col = n
+      invariant used <= len adj
+      invariant spent iterations <= n + i + used
+    do
+      let x = order.[i] in
+      if ok && x < n && fin.[x] = 0 then (
+        let lo = off.[x] in
+        let hi = off.[x + 1] in
+        if lo <= hi && hi <= len adj && hi - lo <= len adj - used then (
+          let c = mix (wadd (mix (wadd base.[x] 1)) (mix (wadd acc.[x] 0x9E3779B97F4A7C15))) in
+          col.[x] <- c;
+          fin.[x] <- 1;
+          if push_slice adj fin acc c (comm.[x] = 0) lo hi then () else ok <- false;
+          used <- used + (hi - lo))
+        else ok <- false)
+      else ok <- false
+    done;
+    ok)
