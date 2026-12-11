@@ -36,11 +36,11 @@ Nothing here is proved in this repository.
 | Same, faster in practice | Jacobs, Wißmann, *Fast Coalgebraic Bisimilarity Minimization*, POPL 2023 | Generic minimisation with `O(m log n)` calls to a functor-specific action | A baseline we have not run | confirmed |
 | Certificates for (in)equivalence | Wißmann, Milius, Schröder, *Explaining Behavioural Inequivalence Generically in Quasilinear Time* (arXiv 2105.00669); LMCS version *Quasilinear-time Computation of Generic Modal Witnesses for Behavioural Inequivalence* | Distinguishing formulas as certificates of inequivalence, in `O((m + n) log n)`; equivalence is certified by a coalgebra morphism | Our `check_equitable` certificate is the morphism kind. Our first-mismatch report is weaker than a distinguishing formula: it gives a place, not a reason. We found no checker of such certificates verified in a proof assistant; that is an absence in our search, not a claim that none exists | confirmed |
 | Certificates for isomorphism | Banković, Drecun, Marić, *A proof system for graph (non)-isomorphism verification*, LMCS 19(1), 2023 | McKay and Piperno's canonical labelling as a proof system; certificates checked by an independent checker; central results in Isabelle/HOL | The closest verified work on isomorphism. Theirs covers general graphs and a full search; ours covers classes where refinement or one pass suffices, with kernels proved for cost | confirmed |
-| Comparing two compilers' output by value graphs | Tristan, Govereau, Morrisett, *Evaluating Value-Graph Translation Validation for LLVM*, PLDI 2011 | Both functions become one value graph with maximal sharing, in a gated SSA form; normalising rewrites are applied until nothing changes; equal roots mean equivalent | The closest compiler prior art to `docs/region-ir.md`. Same family: sharing plus normalisation. Ours adds a node correspondence, a first-mismatch report, groups as multisets and proved kernels, on a synthetic IR; theirs runs on real LLVM with many rewrite rules | details unread |
+| Comparing two compilers' output by value graphs | Tristan, Govereau, Morrisett, *Evaluating Value-Graph Translation Validation for LLVM*, PLDI 2011 | Read in full. One hash-consed value graph is built for both functions, so equal computations are the same node and the best-case comparison is O(1). Rewrite rules that mirror the optimiser normalise the graph, for example `gt 10 a ↓ lt a 10`. Loops are μ and η nodes of gated SSA, which make the graph cyclic; cycles are matched by tracing pairs of μ nodes in parallel, with a Hopcroft-style partitioning as a fallback. The answer is yes or an alarm. No cost bound beyond the best case and no machine-checked proof are given | The closest compiler prior art. Its notion is equivalence up to sharing, which `regions.equivalent` now also decides; its `gt`/`lt` rule is exactly our one-for-one respelling. What differs here: `compare` matches instruction for instruction and returns the correspondence; a first mismatch is reported; group order is a multiset; loops stay acyclic (carry and latch nodes), so no cycle matching is needed; the kernels have proved cost bounds. What it has and we do not: real LLVM, memory, branches, and one-for-several rewrites | confirmed |
 | Same question by equality saturation | Stepp, Tate, Lerner, CAV 2011 (cited by the above) | Translation validation for LLVM by saturating with equalities | One instruction for several, which we do not model, is what such rewriting handles | secondary |
-| Value numbering as partitioning | Alpern, Wegman, Zadeck, *Detecting Equality of Variables in Programs*, POPL 1988 | Conservative detection of equal values across control structures, in almost linear time | Value numbering as an equivalence on a value graph is the compiler form of bisimilarity used here. How the paper partitions is not checked | details unread |
+| Value numbering as partitioning | Alpern, Wegman, Zadeck, *Detecting Equality of Variables in Programs*, POPL 1988 | Conservative detection of equal values across control structures, in almost linear time | Value numbering as an equivalence on a value graph is the compiler form of bisimilarity used here. How the paper partitions is not checked: the publisher's site refused the download | details unread |
 | Common subexpressions | Downey, Sethi, Tarjan, *Variations on the Common Subexpression Problem*, JACM 27(4), 1980 | Congruence closure on graphs with ordered successors | The ordered-operand case. Whether it treats commutative operators is not checked | details unread |
-| Regions and loops without back edges | Reissmann, Meyer, Bahmann, Själander, *RVSDG: An Intermediate Representation for Optimizing Compilers* (arXiv 1912.05036) | Nodes that contain regions; a theta node is a tail-controlled loop whose body runs at least once, with loop variables routed through it | Our entry/exit nodes with `carry` and `latch` are the same device, and our loop counts also start at 1 | confirmed |
+| Regions and loops without back edges | Reissmann, Meyer, Bahmann, Själander, *RVSDG: An Intermediate Representation for Optimizing Compilers* (arXiv 1912.05036) | Read. Nodes that contain regions; a theta node is a tail-controlled loop whose body runs at least once, with loop variables routed through it. Its common node elimination defines two nodes as congruent when they are the same computation with pairwise congruent inputs | Our entry/exit nodes with `carry` and `latch` are the same device, and our loop counts also start at 1. Its congruence is our equivalence on ordered operands | confirmed |
 | Hashing up to a non-trivial equivalence | Maziarz, Ellis, Lawrence, Fitzgibbon, Peyton Jones, *Hashing Modulo Alpha-Equivalence*, PLDI 2021 | Finds all classes of subexpressions equal up to renaming of bound variables | An instance of "E is a parameter" that our local canonicaliser does not cover: the canonical form there depends on context | confirmed |
 | Unique representation of cyclic terms | Mauborgne, *An Incremental Unique Representation for Regular Trees*, Nordic Journal of Computing, 2000 | Maximal sharing for infinite regular trees; equality in constant time | Hash-consing for the cyclic case, where we fall back to refinement rounds | confirmed |
 | Equivalence of ML compute graphs | Bang, Nam, Chun, Jhoo, Lee, *SMT-Based Translation Validation for Machine Learning Compiler*, CAV 2022 | Validates MLIR passes with an SMT encoding of tensor operations and loops | Semantic and far more general than the BERT overlay, at solver cost | confirmed |
@@ -52,8 +52,14 @@ Nothing here is proved in this repository.
 | Limits of the method | Neuen, Schweitzer, *An exponential lower bound for individualization-refinement algorithms for graph isomorphism*, STOC 2018 | Asymmetric graphs on which every such algorithm takes `2^Ω(n)` | As cited in `iso-in-p.md` | confirmed |
 | Hardness on DAGs | Zemlyachenko, Korneenko, Tyshkevich, *Graph isomorphism problem*, J. Soviet Math. 29(4), 1985 | Isomorphism of directed acyclic graphs is as hard as graph isomorphism | As cited in `findings.md` | secondary |
 | Counting bisimulation | Otto, *Graded modal logic and counting bisimulation*, arXiv 1910.00039 | Graded modal logic is the counting-bisimulation-invariant fragment | As cited | confirmed |
-| Outerplanar graphs | *Color Refinement Distinguishes Connected Rooted Outerplanar Graphs*, arXiv 2611.18391 | Title and outline found | The statement we rely on was not re-read | details unread |
+| Outerplanar graphs | Coste, Csikós, Viennot, *Color Refinement Distinguishes Connected Rooted Outerplanar Graphs*, arXiv 2611.18391 | Abstract read. Colour refinement distinguishes connected outerplanar graphs once one vertex, the root, is individualised; a dichotomy lemma is formalised in Rocq | A rooted class decided by refinement after one individualisation, like the rooted classes here | confirmed |
 | Weisfeiler–Leman in Lean | `google-deepmind/formal-papers` (`PaperLib/Combinatorics/SimpleGraph/WeisfeilerLehman.lean`); `facebookresearch/atlas-lean` (`CSLibExt/Computability/WLIdentification.lean`); also `lukeyf/ilg-wl` (arXiv 2609.16412) | Lean 4 developments about WL refinement | Both cited files exist at those paths; their contents were not re-read. The third was found in this check | confirmed (existence) |
+
+## Baselines
+
+Not run. A Python binding for nauty did not build in the session, and no
+coalgebraic refiner was tried. The only outside reference points remain
+the brute-force and VF2++ comparisons in `bench/`. Tracked in #62.
 
 ## Not checked in this round
 
@@ -68,11 +74,14 @@ Aczel and Mendler 1989; Rutten 2000; Babai 2016; Cai, Fürer and Immerman
   `generalities.md` already said the pattern is not new; the journal
   reference is now right.
 - The region comparison has direct published relatives in translation
-  validation. What remains particular to this repository is the
-  combination: a linear structural check with a node correspondence and a
-  first mismatch, group order as a multiset, and kernels with proved cost
-  bounds. Whether that combination is new cannot be settled without
-  reading the two unread primary sources (#62).
+  validation. After reading Tristan, Govereau and Morrisett in full: the
+  equivalence half of our result (hash both programs, compare the roots)
+  is their method on acyclic graphs, and is not new. What they do not
+  have, and this repository does: an instruction-for-instruction
+  correspondence, a first-mismatch report with a proof that it is local,
+  group order as a multiset, loops kept acyclic, and proved cost bounds.
+  What they have and we do not: a real compiler, memory, branches and
+  one-for-several rewrites. Alpern, Wegman and Zadeck remains unread.
 - For compute graphs of ML models, published tools decide a much stronger
   (semantic) equivalence. The BERT result here should be described as a
   fast structural pre-check, not as a competitor.

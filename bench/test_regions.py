@@ -9,7 +9,10 @@
    reported is never before the changed line.
 4. The Pia kernel `rank_users_ported` equals its Python reference bit for
    bit on every graph of part 1.
-5. Larger random programs, where repeated identical instructions exhaust
+5. `equivalent` (equality up to sharing, the notion a hash-consed value
+   graph decides) holds for every copy of part 1 and for a program in
+   which one value is recomputed, which `compare` rejects.
+6. Larger random programs, where repeated identical instructions exhaust
    the search's mark limit (it then answers "tie", never a wrong answer).
 """
 
@@ -152,6 +155,40 @@ def mutate(rng, prog):
     return None, None
 
 
+def unshare(prog):
+    """Recompute one value: after a top-level instruction with at least two
+    later readers, repeat it into a fresh location and send every other
+    reader there. Equivalent up to sharing, not instruction for instruction."""
+    def srcs(ins):
+        return ins[2] if ins[0] in ("compute", "computex") else [ins[-2]]
+    for i, ins in enumerate(prog):
+        if ins[0] in ("loop", "group"):
+            continue
+        d = ins[3] if ins[0] in ("compute", "computex") else ins[-1]
+        if d in srcs(ins):
+            continue
+        out, readers = list(prog[: i + 1]), 0
+        dup = ins[:3] + ("dup",) + ins[4:] if ins[0] in ("compute", "computex") else ins[:-1] + ("dup",)
+        out.append(dup)
+        j = i + 1
+        while j < len(prog) and prog[j][0] not in ("loop", "group"):
+            nxt = prog[j]
+            ss = srcs(nxt)
+            if d in ss:
+                readers += 1
+                if readers % 2 == 0:
+                    new = ["dup" if x == d else x for x in ss]
+                    nxt = (nxt[:2] + (new,) + nxt[3:]) if nxt[0] in ("compute", "computex") else \
+                          (nxt[:-2] + (new[0], nxt[-1]))
+            out.append(nxt)
+            j += 1
+            if (nxt[3] if nxt[0] in ("compute", "computex") else nxt[-1]) in (d, *srcs(ins)):
+                break
+        if readers >= 2:
+            return out + list(prog[j:])
+    return None
+
+
 def ref_graph(prog, labels):
     """The graph with the spelling canonicalised in plain Python."""
     g = R.graph(prog, labels)
@@ -202,7 +239,7 @@ def main():
     sys.setrecursionlimit(100000)
     rng = np.random.default_rng(58)
     trials = 600
-    nodes = same = changed = changed_iso = exact = located = 0
+    nodes = same = changed = changed_iso = changed_eq = unshared = exact = located = 0
     for t in range(trials):
         a = gen(rng, int(rng.integers(2, 9)))
         b = emit_b(rng, a, renaming(rng, a))
@@ -221,14 +258,22 @@ def main():
         assert np.array_equal(R.ir.rank_users_ported(csr, lab, comm, users_first),
                               R.ir.rank_users_ported_py(csr, lab, comm, users_first)), t
 
+        assert R.equivalent(a, b), t
         b2, _ = mutate(rng, b)
         if b2 is not None:
             want = ref_iso(a, b2)
             res, info = R.compare(a, b2)
             assert res != "tie", t
             assert (res == "iso") == want, (t, res, want)
+            assert R.equivalent(a, b2) or not want, t
             changed += 1
             changed_iso += want
+            changed_eq += R.equivalent(a, b2)
+        u = unshare(a)
+        if u is not None:
+            assert R.equivalent(u, b), t
+            assert R.compare(u, b)[0] == "mismatch", t
+            unshared += 1
 
         a2, line = mutate(rng, a)
         if a2 is not None:
@@ -241,6 +286,9 @@ def main():
           f"({nodes / trials:.1f} graph nodes on average)")
     print(f"one instruction changed: {changed} programs, {changed_iso} still isomorphic, "
           "all agree with the reference search")
+    print(f"equivalence up to sharing: all {same} copies equivalent; of the changed programs "
+          f"{changed_eq} are equivalent; {unshared} programs with one value recomputed are "
+          "equivalent but not isomorphic")
     print(f"first mismatch: never before the changed line in {located} programs, "
           f"exactly the changed line in {exact}")
 

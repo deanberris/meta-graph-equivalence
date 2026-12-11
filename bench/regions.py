@@ -252,6 +252,25 @@ def first_mismatch(g1: Graph, k1: np.ndarray, k2: np.ndarray) -> int | None:
     return None
 
 
+def equivalent(p1, p2) -> bool:
+    """Whether the two programs compute the same thing up to sharing: the
+    keys of their exit nodes are equal (`behEq_iff_key`, up to hash
+    collisions). This is the notion a hash-consed value graph decides
+    (Tristan, Govereau and Morrisett, PLDI 2011): a computation done once
+    and used twice equals the same computation done twice. `compare` is
+    stricter: it matches the programs instruction for instruction.
+    Instructions whose result nothing uses are still counted, because an
+    exit takes its region's sinks as a multiset."""
+    labels = Labels()
+    g1, g2 = graph(p1, labels), graph(p2, labels)
+    rule = spelling(labels)
+    (c1, l1), (c2, l2) = canonical(g1, rule), canonical(g2, rule)
+    cs = np.array([labels.id((e,)) for e in EXITS], dtype=np.uint64)
+    key = ir.mixed_keys(c1, l1, np.isin(l1, cs).astype(np.uint8),
+                        c2, l2, np.isin(l2, cs).astype(np.uint8))
+    return bool(key[g1.root] == key[c1.n + g2.root])
+
+
 def compare(p1, p2, stats: dict | None = None):
     """("iso", map from the nodes of p1's graph to p2's), or
     ("mismatch", (line in p1, line in p2)) with the first instruction of

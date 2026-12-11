@@ -32,3 +32,4 @@ import MetaGraph.LocalCanon
 import MetaGraph.RoundSpec
 import MetaGraph.Mismatch
 import MetaGraph.PortedUsers
+import MetaGraph.Rename
