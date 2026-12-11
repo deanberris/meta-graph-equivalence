@@ -1,8 +1,8 @@
 # A region IR and BERT over it
 
-Issue #58. This is a synthetic stand-in for an IR whose instruction set is
-not public. It models the shape that was described, not the real
-instructions, and every number below is from that model.
+Issue #58. An exploration on a generic region-structured IR: a small
+instruction set chosen to exercise the meta-graph approach, not tied to
+any particular machine. Every number below is from this model.
 
 ## The IR
 
