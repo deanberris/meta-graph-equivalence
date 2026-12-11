@@ -51,8 +51,39 @@ def renumber(sgn: np.ndarray, count: Count) -> tuple[np.ndarray, int]:
     return blk, int(k)
 
 
+_ws: dict[tuple[str, int], tuple] = {}
+
+
+def _scratch(kind: str, n: int) -> tuple:
+    """Reusable kernel buffers for a graph of n nodes."""
+    key = (kind, n)
+    if key not in _ws:
+        if kind == "stable":
+            cap = 2 * n + 1
+            _ws[key] = (np.zeros(n, np.uint32), np.zeros(n, np.uint32), np.zeros(n, np.uint64),
+                        np.zeros(cap, np.uint64), np.zeros(cap, np.uint32), np.zeros(cap, np.uint8),
+                        np.zeros(1, np.uint64))
+        else:
+            _ws[key] = (np.zeros(n, np.uint32), np.zeros(n, np.uint8), np.zeros(n, np.uint32),
+                        np.zeros(1, np.uint64))
+    return _ws[key]
+
+
 def stable(g: CSR, init: np.ndarray, count: Count) -> tuple[np.ndarray, int]:
-    """The stable counting refinement of g from the colouring init."""
+    """The stable counting refinement of g from the colouring init, computed
+    to the fixpoint in one call of the Pia kernel `stable_counting`."""
+    blk, nblk, sgn, keys, ids, used, stats = _scratch("stable", g.n)
+    init = np.ascontiguousarray(init, dtype=np.uint64)
+    k = lib().stable_counting(U32(g.n), *sl(g.off), *sl(g.adj), *sl(init), *sl(blk), *sl(nblk),
+                              *sl(sgn), *sl(keys), *sl(ids), *sl(used), *sl(stats))
+    count.refinements += 1
+    count.steps += int(stats[0])
+    return blk.copy(), int(k)
+
+
+def stable_py(g: CSR, init: np.ndarray, count: Count) -> tuple[np.ndarray, int]:
+    """The same fixpoint driven from Python one round at a time (kept as a
+    cross-check for `stable`)."""
     blk, k = renumber(init.astype(np.uint64), count)
     count.refinements += 1
     while True:
@@ -148,8 +179,18 @@ def reach_from(g: CSR, sources: np.ndarray) -> np.ndarray:
 
 
 def assemblable_side(g: CSR, indeg: np.ndarray, matched: np.ndarray) -> bool:
-    """One side of `Assemblable`: nodes outside the bi-unique pairs have at
-    most one parent, and every node is reachable from a bi-unique node."""
+    """One side of `Assemblable`, in the Pia kernel `assemblable_side`: nodes
+    outside the bi-unique pairs have at most one parent, and every node is
+    reachable from a bi-unique node. (`indeg` is recomputed by the kernel;
+    the argument is kept for `assemblable_side_py`.)"""
+    deg, seen, queue, stats = _scratch("side", g.n)
+    m = np.ascontiguousarray(matched, dtype=np.bool_)
+    return bool(lib().assemblable_side(U32(g.n), *sl(g.off), *sl(g.adj), *sl(m), *sl(deg),
+                                       *sl(seen), *sl(queue), *sl(stats)))
+
+
+def assemblable_side_py(g: CSR, indeg: np.ndarray, matched: np.ndarray) -> bool:
+    """The same check in Python (kept as a cross-check)."""
     if (indeg[~matched] > 1).any():
         return False
     return bool(reach_from(g, matched).all())
@@ -170,10 +211,9 @@ def hanging_witness(g: CSR, labels: np.ndarray, kmax: int, count: Count) -> list
         pinned = sizes[blk] == 1
         bad = (~pinned) & (indeg > 1)
         if not bad.any():
-            reached = reach_from(g, pinned)
-            if reached.all():
+            if assemblable_side(g, indeg, pinned):
                 return chosen
-            bad = ~reached
+            bad = ~reach_from(g, pinned)
         if len(chosen) == kmax:
             return None
         cand = np.flatnonzero(bad)

@@ -89,3 +89,16 @@ and files it produced.
     - The reference gained closed-walk and BFS-distance invariants, because
       VF2 and VF2++ stalled on non-isomorphic 3-regular pairs.
     → `docs/iso-in-p.md`, `bench/results/ir_results.csv`.
+16. **Port the implementations to Pia where it is much faster than
+    Python.** (2026-12-11)
+    - New verified kernels: `stable_counting` (the refinement fixpoint in
+      one call) and `assemblable_side` (the hanging-class check). The
+      hanging method is 3–9× faster and now costs about the same as
+      `IR_k`. Refinement on 3-regular graphs is 1.5–2.7× faster.
+    - Found a piac code-generation bug: a vectorised store of `false` into
+      `[bool]` clears only N/8 bytes. Reproducer in `bench/pia/repro/`.
+      Earlier results are unaffected, because every affected buffer was
+      freshly zeroed. Reused flags are now `u8`.
+    - Next: incremental refinement for the candidate search (#25).
+    → `bench/pia/Bisim.pia`, `bench/ir.py`, `docs/iso-in-p.md`,
+    `docs/benchmark.md`.

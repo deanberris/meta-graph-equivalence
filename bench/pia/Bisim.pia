@@ -36,7 +36,7 @@ interface C @abi(c) = sig
   let refine_signatures : (n : u32) -> (off : [u32]) -> (adj : [u32]) -> (blk : [u32])
     -> (stamp : inout mutable [u32]) -> (sgn : inout mutable [u64]) -> u64
   let renumber : (sgn : [u64]) -> (keys : inout mutable [u64]) -> (ids : inout mutable [u32])
-    -> (used : inout mutable [bool]) -> (blk : inout mutable [u32])
+    -> (used : inout mutable [u8]) -> (blk : inout mutable [u32])
     -> (stats : inout mutable [u64]) -> u32
   let project : (n1 : u32) -> (n2 : u32) -> (k2 : u32) -> (cur : [bool]) -> (bg : [u32])
     -> (bh : [u32]) -> (abs : inout mutable [bool]) -> u64
@@ -61,6 +61,14 @@ interface C @abi(c) = sig
     -> (alive : inout mutable [bool]) -> u64
   let refine_counting : (n : u32) -> (off : [u32]) -> (adj : [u32]) -> (blk : [u32])
     -> (sgn : inout mutable [u64]) -> u64
+  let stable_counting : (n : u32) -> (off : [u32]) -> (adj : [u32]) -> (init : [u64])
+    -> (blk : inout mutable [u32]) -> (nblk : inout mutable [u32])
+    -> (sgn : inout mutable [u64]) -> (keys : inout mutable [u64])
+    -> (ids : inout mutable [u32]) -> (used : inout mutable [u8])
+    -> (stats : inout mutable [u64]) -> u32
+  let assemblable_side : (n : u32) -> (off : [u32]) -> (adj : [u32]) -> (matched : [bool])
+    -> (indeg : inout mutable [u32]) -> (seen : inout mutable [u8])
+    -> (queue : inout mutable [u32]) -> (stats : inout mutable [u64]) -> bool
 end
 
 (** The cell of pair `(a, b)` in a dense `n1 * n2` relation. *)
@@ -426,13 +434,17 @@ let refine_signatures (n : u32) (off : [u32]) (adj : [u32]) (blk : [u32])
 
 (** Dense block numbers for the signatures, in order of first appearance, by
     linear probing in a table of `len keys` slots (at least `len sgn + 1`).
+    `used` holds 0/1 flags as `u8`, not `bool`: piac 0.1.0+1143 vectorises a
+    loop that stores `false` into a `[bool]` as `<N x i1>` stores, which LLVM
+    packs as bits, so only part of the slice is cleared (see
+    `bench/pia/README.md`).
     Returns the number of blocks; `stats.[0]` gets the work. *)
 let renumber (sgn : [u64]) (keys : inout mutable [u64]) (ids : inout mutable [u32])
-    (used : inout mutable [bool]) (blk : inout mutable [u32])
+    (used : inout mutable [u8]) (blk : inout mutable [u32])
     (stats : inout mutable [u64]) : u32
 = let w : mutable u64 = 0 in
   let next : mutable u32 = 0 in
-  for i in 0 .. len used do used.[i] <- false done;
+  for i in 0 .. len used do used.[i] <- 0 done;
   let cap : u64 = len keys in
   for x in 0 .. len sgn do
     w <- w +| 1;
@@ -446,8 +458,8 @@ let renumber (sgn : [u64]) (keys : inout mutable [u64]) (ids : inout mutable [u3
         w <- w +| 1;
         let slot : u64 = (wadd (mix s) probe) % cap in
         if slot < len used && slot < len ids then (
-          if used.[slot] = false then (
-            used.[slot] <- true;
+          if used.[slot] = 0 then (
+            used.[slot] <- 1;
             keys.[slot] <- s;
             ids.[slot] <- next;
             if x < len blk then blk.[x] <- next else ();
@@ -796,3 +808,103 @@ let refine_counting (n : u32) (off : [u32]) (adj : [u32]) (blk : [u32])
     else ()
   done;
   w
+
+(** Stable counting refinement in one call: number the initial colours
+    `init` into `blk`, then repeat `refine_counting` and `renumber` until the
+    number of blocks stops growing. The block count grows in every round but
+    the last and is at most `n`, so `n` rounds suffice (the Lean statement of
+    this bound is `exists_stable_le_card`). Returns the number of blocks;
+    `stats.[0]` gets the work. *)
+let stable_counting (n : u32) (off : [u32]) (adj : [u32]) (init : [u64])
+    (blk : inout mutable [u32]) (nblk : inout mutable [u32])
+    (sgn : inout mutable [u64]) (keys : inout mutable [u64])
+    (ids : inout mutable [u32]) (used : inout mutable [u8])
+    (stats : inout mutable [u64]) : u32
+= let w : mutable u64 = 0 in
+  let k : mutable u32 = renumber init keys ids used blk stats in
+  if 0 < len stats then w <- w +| stats.[0] else ();
+  let fin : mutable bool = false in
+  for r in 0 .. n do
+    if fin = false then (
+      w <- w +| refine_counting n off adj blk sgn;
+      let k2 = renumber sgn keys ids used nblk stats in
+      if 0 < len stats then w <- w +| stats.[0] else ();
+      if k2 = k then fin <- true
+      else (
+        k <- k2;
+        for i in 0 .. len blk do
+          if i < len nblk then blk.[i] <- nblk.[i] else ()
+        done))
+    else ()
+  done;
+  if 0 < len stats then stats.[0] <- w else ();
+  k
+
+(** One side of `Assemblable` (`MetaGraph/Hanging.lean`): every node outside
+    `matched` (the bi-unique nodes) has at most one parent, and every node is
+    reachable from a matched node. In-degrees go to `indeg`; the search uses
+    `seen` and `queue` (at least `n` slots each). *)
+let assemblable_side (n : u32) (off : [u32]) (adj : [u32]) (matched : [bool])
+    (indeg : inout mutable [u32]) (seen : inout mutable [u8])
+    (queue : inout mutable [u32]) (stats : inout mutable [u64]) : bool
+= let w : mutable u64 = 0 in
+  let ok : mutable bool = true in
+  for i in 0 .. len indeg do indeg.[i] <- 0 done;
+  for i in 0 .. len seen do seen.[i] <- 0 done;
+  for x in 0 .. n do
+    if x + 1 < len off then (
+      let lo = off.[x] in
+      let hi = off.[x + 1] in
+      if hi <= len adj then
+        for k in lo .. hi do
+          w <- w +| 1;
+          let y = adj.[k] in
+          if y < len indeg then indeg.[y] <- indeg.[y] +| 1 else ()
+        done
+      else ())
+    else ()
+  done;
+  let tail : mutable u64 = 0 in
+  for x in 0 .. n
+    invariant tail <= len queue
+  do
+    w <- w +| 1;
+    let m : bool = x < len matched && matched.[x] in
+    if m = false && x < len indeg && indeg.[x] > 1 then ok <- false else ();
+    if m && x < len seen && tail < len queue then (
+      seen.[x] <- 1;
+      queue.[tail] <- x;
+      tail <- tail + 1)
+    else ()
+  done;
+  let head : mutable u64 = 0 in
+  while head < tail
+    invariant tail <= len queue
+    decreases len queue - head
+  do
+    let x = queue.[head] in
+    head <- head + 1;
+    if x < n && x + 1 < len off then (
+      let lo = off.[x] in
+      let hi = off.[x + 1] in
+      if hi <= len adj then
+        for k in lo .. hi
+          invariant tail <= len queue
+        do
+          w <- w +| 1;
+          let y = adj.[k] in
+          if y < len seen && seen.[y] = 0 && tail < len queue then (
+            seen.[y] <- 1;
+            queue.[tail] <- y;
+            tail <- tail + 1)
+          else ()
+        done
+      else ())
+    else ()
+  done;
+  if 0 < len stats then stats.[0] <- w else ();
+  let all : mutable bool = true in
+  for x in 0 .. n do
+    if x < len seen && seen.[x] = 0 then all <- false else ()
+  done;
+  ok && all
