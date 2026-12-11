@@ -24,8 +24,8 @@ All three decide the greatest bisimulation inside a candidate relation `E`.
     `Bisimilar E'` loses nothing. That theorem uses no axioms;
     `bisimilar_iff_prune_labels` uses `propext` and `Quot.sound`.
 - **Proved in Pia.** Every kernel in `bench/pia/Bisim.pia` passes
-  `piac --verify`, with 424 goals proved and none failed (the count includes
-  the `IR_k` and hanging-class kernels). The goals cover
+  `piac --verify`, with 477 goals proved and none failed (the count includes
+  the `IR_k`, hanging-class and layered-class kernels). The goals cover
   memory safety, absence of overflow and index bounds on *any* input. They
   do not say that the kernels compute bisimilarity, or that colour
   refinement reaches the coarsest stable partition. That rests on the

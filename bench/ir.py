@@ -259,3 +259,175 @@ def decide_hanging(g: CSR, h: CSR, lg: np.ndarray, lh: np.ndarray, as_: list[int
         return False
 
     return search([])
+
+
+# --- Layered assembly (`MetaGraph/Layered.lean`, issue #22) -----------------
+
+def edges(g: CSR) -> tuple[np.ndarray, np.ndarray]:
+    """The edge list (source, target) of g."""
+    m = int(g.off[g.n])
+    src = np.repeat(np.arange(g.n, dtype=np.int64), np.diff(g.off.astype(np.int64)))
+    return src, g.adj[:m].astype(np.int64)
+
+
+def bfs_layers(g: CSR, sources: np.ndarray) -> np.ndarray:
+    """`dist G P`: each node's distance along edges from the mask `sources`,
+    or -1 where none is reachable (Lean's `sInf ∅ = 0` there, which the
+    class then rejects through `zero`)."""
+    d = np.full(g.n, -1, dtype=np.int64)
+    d[sources] = 0
+    frontier = np.flatnonzero(sources)
+    lvl = 0
+    while frontier.size:
+        lvl += 1
+        nxt = []
+        for a in frontier:
+            for b in g.adj[g.off[a] : g.off[a + 1]]:
+                if d[b] < 0:
+                    d[b] = lvl
+                    nxt.append(b)
+        frontier = np.array(nxt, dtype=np.int64)
+    return d
+
+
+def layered_bad(g: CSR, d: np.ndarray) -> np.ndarray:
+    """The nodes at which one side's conditions of `LayeredAfter` /
+    `LayeredAssemblable` fail, for layering d (layer 0 = the matched or
+    pinned nodes, -1 = unreachable):
+    * `zero`/`reach`: unreachable nodes;
+    * `parent`: a node outside layer 0 with two parents in the layer below;
+    * `edge`: the source of an edge that goes neither down one layer, nor
+      into layer 0, nor back up to a node one layer above.
+    Empty iff the conditions hold."""
+    bad = d < 0
+    src, dst = edges(g)
+    down = d[dst] == d[src] + 1
+    parents = np.bincount(dst[down], minlength=g.n)
+    bad |= (d > 0) & (parents > 1)
+    ok = down | (d[dst] == 0)
+    back = (~ok) & (d[src] == d[dst] + 1)
+    if back.any():
+        key = np.sort(src * g.n + dst)
+        rev = dst[back] * g.n + src[back]
+        pos = np.searchsorted(key, rev)
+        hit = (pos < key.size) & (key[np.minimum(pos, key.size - 1)] == rev)
+        ok[np.flatnonzero(back)[hit]] = True
+    bad[src[~ok]] = True
+    return bad
+
+
+def layered_side(g: CSR, zero: np.ndarray) -> tuple[bool, np.ndarray]:
+    """`layered_bad` and `bfs_layers` in one call of the Pia kernel
+    `layered_side`: whether one side's conditions hold with layer 0 = the
+    mask `zero`, and the layers (-1 where unreachable)."""
+    key = ("layered", g.n)
+    if key not in _ws:
+        _ws[key] = (np.zeros(g.n, np.uint32), np.zeros(g.n, np.uint32), np.zeros(g.n, np.uint32),
+                    np.zeros(1, np.uint64))
+    dist, par, queue, stats = _ws[key]
+    z = np.ascontiguousarray(zero, dtype=np.uint8)
+    ok = bool(lib().layered_side(U32(g.n), *sl(g.off), *sl(g.adj), *sl(z), *sl(dist), *sl(par),
+                                 *sl(queue), *sl(stats)))
+    d = dist.astype(np.int64)
+    d[dist == np.iinfo(np.uint32).max] = -1
+    return ok, d
+
+
+def pinned_layers(g: CSR, labels: np.ndarray, tuple_nodes: list[int], count: Count,
+                  offset: int | None = None) -> tuple[bool, np.ndarray]:
+    """`layer G κ as`: distance from the pinned nodes (singleton cells of the
+    stable refinement of G with the tuple individualised), with whether
+    G's side of the conditions holds."""
+    off = offset if offset is not None else len(tuple_nodes) + 1
+    blk, k = stable(g, colouring(labels, tuple_nodes, off), count)
+    return layered_side(g, np.bincount(blk, minlength=k)[blk] == 1)
+
+
+def layered_witness(g: CSR, labels: np.ndarray, kmax: int, count: Count) -> list[int] | None:
+    """A tuple after which G is `LayeredAfter`: the greedy search below, or
+    else the `IR_k` witness, which `DiscreteAfter.layeredAfter` says is one."""
+    w = layered_greedy(g, labels, kmax, count)
+    if w is None:
+        w = witness(g, labels, kmax, count)
+    return w
+
+
+def layered_greedy(g: CSR, labels: np.ndarray, kmax: int, count: Count) -> list[int] | None:
+    """Greedy search for a tuple after which G is `LayeredAfter`. While some
+    condition fails, individualise a node of the *smallest* cell among the
+    nodes where it fails: in an undirected tree with nothing pinned, that is
+    the centre's cell, of size 1 or 2."""
+    offset = kmax + 1
+    chosen: list[int] = []
+    while True:
+        blk, k = stable(g, colouring(labels, chosen, offset), count)
+        sizes = np.bincount(blk, minlength=k)
+        ok, d = layered_side(g, sizes[blk] == 1)
+        if ok:
+            return chosen
+        bad = layered_bad(g, d)
+        if len(chosen) == kmax:
+            return None
+        cand = np.flatnonzero(bad & (sizes[blk] > 1))
+        if cand.size == 0:  # every failing node is pinned: no tuple helps
+            return None
+        c = blk[cand]
+        small = c[np.argmin(sizes[c])]
+        chosen.append(int(cand[c == small][0]))
+
+
+def decide_layered(g: CSR, h: CSR, lg: np.ndarray, lh: np.ndarray, as_: list[int],
+                   count: Count) -> bool:
+    """`iso_iff_exists_layered`: if G is layered after as, G ≅ H iff some
+    tuple bs makes `LayeredAssemblable` hold for counting bisimilarity of
+    `layeredRel`. H's layers come from H and bs alone. Candidates bs are
+    pruned by plain individualisation (necessary for an isomorphism)."""
+    n1, n2 = g.n, h.n
+    if n1 != n2:
+        return False
+    s = P.sum_csr(g, h)
+    ids = P.dense_ids(np.concatenate([lg, lh])).astype(np.uint64)
+    lg2, lh2 = ids[:n1], ids[n1:]
+    offset = np.uint64(len(as_) + 1)
+    okg, dg = pinned_layers(g, lg2, as_, count)
+    if not okg:
+        raise ValueError("G is not layered after as")
+
+    def colours(lab: np.ndarray, bs: list[int]) -> np.ndarray:
+        c = lab * offset
+        for i, (a, b) in enumerate(zip(as_, bs)):
+            c[a] += np.uint64(i + 1)
+            c[n1 + b] += np.uint64(i + 1)
+        return stable(s, c, count)[0]
+
+    def leaf(bs: list[int]) -> bool:
+        okh, dh = pinned_layers(h, lh2, bs, count)
+        if not okh:
+            return False
+        d = np.concatenate([dg, dh])
+        if not (d[:n1] >= 0).all():
+            return False
+        lab = P.dense_ids(ids * np.uint64(n1 + n2 + 1) + d.astype(np.uint64)).astype(np.uint64)
+        blk = colours(lab, bs)
+        m = int(blk.max()) + 1
+        left = np.bincount(blk[:n1], minlength=m)
+        right = np.bincount(blk[n1:], minlength=m)
+        pair = (left == 1) & (right == 1)
+        return bool(pair[blk[:n1][d[:n1] == 0]].all() and pair[blk[n1:][d[n1:] == 0]].all())
+
+    def search(bs: list[int]) -> bool:
+        blk = colours(ids, bs)
+        m = int(blk.max()) + 1
+        left = np.bincount(blk[:n1], minlength=m)
+        right = np.bincount(blk[n1:], minlength=m)
+        if (left != right).any():
+            return False
+        if len(bs) == len(as_):
+            return leaf(bs)
+        a = as_[len(bs)]
+        for b in np.flatnonzero(blk[n1:] == blk[a]):
+            if search(bs + [int(b)]):
+                return True
+        return False
+
+    return search([])
