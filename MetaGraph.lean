@@ -13,3 +13,4 @@ import MetaGraph.IRBounds
 import MetaGraph.Forests
 import MetaGraph.Refinement
 import MetaGraph.Hanging
+import MetaGraph.Layered

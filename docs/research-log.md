@@ -102,3 +102,14 @@ and files it produced.
     - Next: incremental refinement for the candidate search (#25).
     → `bench/pia/Bisim.pia`, `bench/ir.py`, `docs/iso-in-p.md`,
     `docs/benchmark.md`.
+17. **Undirected pendant trees (#22).** (2026-12-11)
+    - `Hanging.lean` needs one parent per unpinned node, which fails in
+      undirected graphs as soon as a node has degree two. The new class
+      measures each node's layer (distance from the pinned nodes) and asks
+      for a unique parent only in the layer below; every other edge must
+      go into layer 0 or back to the parent.
+    - Proved: `iso_of_layeredAssemblable` (generic assembly from layer 0
+      down), `iso_iff_exists_layered` (the decision theorem, with `H`'s
+      layers computed from `H` alone), `pinned_map`, `dist_map` (layers are
+      isomorphism-invariant), and `DiscreteAfter.layeredAfter`.
+    → `MetaGraph/Layered.lean`.
