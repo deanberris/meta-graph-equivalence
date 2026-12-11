@@ -34,6 +34,7 @@ Given digraphs `G : Digraph V`, `H : Digraph W` and an *equivalence function*
 | `docs/cost-comparison.md` | meta-graph vs partition refinement (bisimulation) and association graph (isomorphism) |
 | `docs/recursive-meta-graphs.md` | recursing up (pairs of pairs) vs down (block hierarchies) for bisimulation inside arbitrary `E` |
 | `docs/iso-in-p.md` | which isomorphism classes this approach puts in P, and the Cai–Fürer–Immerman barrier |
+| `docs/contribution.md` | **what is new here and what is not**, against the literature: machine-checked completeness theorems for colour refinement (including tree isomorphism), the local assembly principle, verified kernels |
 
 Takeaway: with `E` held fixed, isomorphism is exactly bisimulation whose
 matching is a bijection. The choice of `E` does not separate the two notions.

@@ -383,6 +383,24 @@ Reading the results:
   costs 1–2.5× the hanging method, all in the millisecond range except on
   3-regular graphs. Those are dominated by the candidate search (#25).
 
+## Proved here: undirected trees with one individualisation
+
+`MetaGraph/Rooted.lean` measures layers from the individualised nodes
+themselves (`rootLayer`), not from every pinned node. The resulting class,
+`RootedLayered G as`, is purely graph-theoretic. The file proves:
+- `iso_iff_exists_rooted`, the decision theorem for this class;
+- `SimpleGraph.IsTree.rootedLayered`: every undirected tree, finite or
+  infinite, is in the class at any single node;
+- `tree_iso_iff`, which follows from the two.
+
+This settles #12 without centres. `bench/ir.py`'s `rooted_witness` and
+`decide_rooted` implement the theorem and agree with brute force. On random
+trees up to n = 6400 they always use `k = 1`, at about 9 ms per pair
+(`bench/results/rooted_results.csv`). Graphs with cycles need many
+individualisations in this class, so `decide_layered` remains the practical
+procedure for them. See `docs/contribution.md` for how this relates to the
+literature.
+
 ## Known, not formalised: the ladder above counting bisimulation
 
 Counting bisimulation looks at one pair of nodes at a time. The natural

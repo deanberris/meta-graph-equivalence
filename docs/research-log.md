@@ -142,3 +142,10 @@ and files it produced.
       and `tree_iso_iff` (tree isomorphism by one individualisation,
       counting refinement and a local check).
     → `MetaGraph/Rooted.lean`.
+    - `decide_rooted` in `bench/ir.py` implements the theorem and agrees
+      with brute force. Trees up to n = 6400 always need `k = 1`.
+    - New `docs/contribution.md`: what is new (the completeness direction,
+      machine-checked; local assembly for graphs of any cardinality;
+      verified kernels tied to theorems), what is not (polynomial time),
+      and what would strengthen the claim (#30, #18, #8).
+    → `bench/ir.py`, `docs/contribution.md`, `docs/iso-in-p.md`.
