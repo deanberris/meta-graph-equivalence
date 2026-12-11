@@ -123,7 +123,7 @@ of this example is not done yet.
 ### 3. Verified kernels, each tied to a theorem (proved and measured)
 
 The kernels in `bench/pia/Bisim.pia` are proved by `piac --verify` to be
-memory safe and free of overflow on every input. There are 691 goals, none
+memory safe and free of overflow on every input. There are 722 goals, none
 failed. They cover refinement to the fixpoint, the hanging check, the
 layered check (`layered_side`) and the result checker (`check_equitable`). Each Python procedure in `bench/ir.py`
 names the Lean theorem it implements:
@@ -181,12 +181,31 @@ collapse, as in Aczel's strongly extensional graphs and minimal automata.
 What is new here is the machine-checked statement for any label relation
 `E`, tied to the iso = bisimulation + bijection theorem.
 
-Next steps:
+Two further results remove the remaining assumptions and give the linear
+bound:
 
-- #37: the GVN quotient is extensional and bisimilar to the graph.
-- #38: one-pass rank refinement, in Lean and as a Pia kernel with an
-  `O(n + m)` cost bound.
+- **The GVN normal form** (#37): the quotient by bisimilarity is
+  extensional and bisimilar to the graph. So two rooted programs have
+  isomorphic normal forms iff their roots are bisimilar, with no assumption
+  on the input (`gvn_iso_iff_root_bisimilar`).
+- **One pass on DAGs** (#38, `MetaGraph/RankRefinement.lean`):
+  - Colouring each node from its label and its successors' colours, sinks
+    first, computes bisimilarity (successor sets) or counting bisimilarity
+    (successor counts), with no fixpoint (`bisimilar_iff_setSig`,
+    `countingBisimilar_iff_countSig`).
+  - The proof splits the way a hashing implementation needs. *No wrong
+    splits* holds for any function of the signature. *No wrong merges*
+    needs no collisions, which the checker of #8 tests.
+  - The Pia kernel `rank_colours` has a proved cost bound of `3n + m` loop
+    iterations on any input.
+  - On a random DAG with 10⁶ nodes and 3.2·10⁶ edges it takes 55 ms, against
+    214 ms for the fixpoint, with the same partition (`bench/test_rank.py`).
+
+Still open:
+
 - #39: ordered operands, where a rooted graph is deterministic.
+- #33: a proof that the Pia kernels compute their signatures as the Lean
+  statements assume.
 
 ## Not new, and not claimed
 

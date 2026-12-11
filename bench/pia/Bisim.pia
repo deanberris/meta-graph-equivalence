@@ -74,6 +74,8 @@ interface C @abi(c) = sig
     -> (queue : inout mutable [u32]) -> (stats : inout mutable [u64]) -> bool
   let check_equitable : (off : [u32]) -> (adj : [u32]) -> (src : [u32]) -> (blk : [u32])
     -> (init : [u64]) -> (pi : [u32]) -> (back : [u32]) -> bool
+  let rank_colours : (off : [u32]) -> (adj : [u32]) -> (order : [u32]) -> (init : [u64])
+    -> (col : inout mutable [u64]) -> (pos : inout mutable [u32]) -> bool
 end
 
 (** The cell of pair `(a, b)` in a dense `n1 * n2` relation. *)
@@ -1174,3 +1176,49 @@ let check_equitable (off : [u32]) (adj : [u32]) (src : [u32]) (blk : [u32])
       sorted_ok off adj src && blk_ok off blk init && pi_ok off adj src blk pi back
     else false)
   else false
+
+(** One pass of counting refinement in a topological order (issue #38).
+    `order` lists the nodes sinks first; the kernel rejects it (returns false)
+    unless it is a permutation in which every successor comes earlier. Each
+    node's colour is a hash of its label and the commutative sum of its
+    successors' colour hashes, so equal (label, multiset of successor
+    colours) give equal colours: the well-defined half of `IsCountSig`
+    (MetaGraph/RankRefinement.lean). The cost bound 3n + m is proved: a
+    run-time budget on the edges visited makes it hold for any input. *)
+let rank_colours (off : [u32]) (adj : [u32]) (order : [u32]) (init : [u64])
+    (col : inout mutable [u64]) (pos : inout mutable [u32]) : bool
+  costs iterations <= 3 * len col + len adj
+=
+  let n = len col in
+  if n >= max u32 || len pos <> n || len order <> n || len init <> n || len off <> n + 1 then false
+  else (
+    for x in 0 .. n invariant spent iterations <= x do pos.[x] <- max u32 done;
+    let ok : mutable bool = true in
+    for i in 0 .. n invariant spent iterations <= n + i do
+      let x = order.[i] in
+      if x < n && pos.[x] = max u32 then pos.[x] <- i else ok <- false
+    done;
+    let used : mutable usize = 0 in
+    for i in 0 .. n
+      invariant used <= len adj
+      invariant spent iterations <= 2 * n + i + used
+    do
+      let x = order.[i] in
+      if ok && x < n then (
+        let lo = off.[x] in
+        let hi = off.[x + 1] in
+        if lo <= hi && hi <= len adj && hi - lo <= len adj - used then (
+          let acc : mutable u64 = 0 in
+          for k in lo .. hi
+            invariant spent iterations <= 2 * n + i + 1 + used + (k - lo)
+          do
+            let y = adj.[k] in
+            if y < n && pos.[y] < i then acc <- wadd acc (mix (wadd col.[y] 1))
+            else ok <- false
+          done;
+          used <- used + (hi - lo);
+          col.[x] <- mix (wadd (mix (wadd init.[x] 1)) (mix (wadd acc 0x9E3779B97F4A7C15))))
+        else ok <- false)
+      else ok <- false
+    done;
+    ok)

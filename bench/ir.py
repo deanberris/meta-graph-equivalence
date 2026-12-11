@@ -134,6 +134,41 @@ def certified(g: CSR, init: np.ndarray, blk: np.ndarray) -> bool:
                                       *sl(init), *sl(pi), *sl(back)))
 
 
+def topo_order(g: CSR) -> np.ndarray | None:
+    """Nodes sinks first (every successor before its node), or None if g has a
+    cycle. Kahn's algorithm on the reversed edges, in numpy."""
+    n = g.n
+    deg = np.diff(g.off.astype(np.int64))
+    src = np.repeat(np.arange(n, dtype=np.int64), deg)
+    pred_order = np.argsort(g.adj, kind="stable")
+    poff = np.zeros(n + 1, dtype=np.int64)
+    np.add.at(poff, g.adj.astype(np.int64) + 1, 1)
+    poff = np.cumsum(poff)
+    preds = src[pred_order]
+    out = deg.copy()
+    frontier = np.flatnonzero(out == 0)
+    order = []
+    while frontier.size:
+        order.append(frontier)
+        ps = np.concatenate([preds[poff[y]:poff[y + 1]] for y in frontier]) if frontier.size else frontier
+        np.subtract.at(out, ps, 1)
+        cand = np.unique(ps)
+        frontier = cand[out[cand] == 0]
+    order = np.concatenate(order) if order else np.zeros(0, np.int64)
+    return order.astype(np.uint32) if order.size == n else None
+
+
+def rank_colours(g: CSR, init: np.ndarray, order: np.ndarray) -> np.ndarray | None:
+    """One pass of counting refinement on a DAG (#38), by the Pia kernel
+    `rank_colours`; None if `order` is not a valid sinks-first order."""
+    col = np.zeros(g.n, dtype=np.uint64)
+    pos = np.zeros(g.n, dtype=np.uint32)
+    init = np.ascontiguousarray(init, dtype=np.uint64)
+    ok = lib().rank_colours(*sl(g.off), *sl(g.adj), *sl(np.ascontiguousarray(order)), *sl(init),
+                            *sl(col), *sl(pos))
+    return col if ok else None
+
+
 def stable_py(g: CSR, init: np.ndarray, count: Count) -> tuple[np.ndarray, int]:
     """The same fixpoint driven from Python one round at a time (kept as a
     cross-check for `stable`)."""
