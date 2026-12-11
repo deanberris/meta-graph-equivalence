@@ -30,3 +30,5 @@ import MetaGraph.ShapeEquiv
 import MetaGraph.Twins
 import MetaGraph.LocalCanon
 import MetaGraph.RoundSpec
+import MetaGraph.Mismatch
+import MetaGraph.PortedUsers

@@ -312,6 +312,29 @@ def canon(g: CSR, comm: np.ndarray, key: np.ndarray) -> tuple[CSR, int]:
     return CSR(g.n, g.off, cadj), int(st)
 
 
+def canon_py(g: CSR, comm: np.ndarray, key: np.ndarray) -> tuple[CSR, int]:
+    """`canon` in numpy, for graphs with a commutative node wider than the
+    64 operands the Pia kernel `canon_operands` sorts (#58). Not proved."""
+    deg = np.diff(g.off.astype(np.int64))
+    src = np.repeat(np.arange(g.n, dtype=np.int64), deg)
+    sub = np.flatnonzero(np.asarray(comm)[src] != 0)
+    k = key[g.adj[sub]]
+    o = np.lexsort((k, src[sub]))
+    cadj = g.adj.copy()
+    cadj[sub] = g.adj[sub][o]
+    ss, ks, ad = src[sub][o], k[o], cadj[sub]
+    tie = bool(np.any((ss[1:] == ss[:-1]) & (ks[1:] == ks[:-1]) & (ad[1:] != ad[:-1])))
+    return CSR(g.n, g.off, cadj), int(tie)
+
+
+def _canon(g: CSR, comm: np.ndarray, key: np.ndarray) -> tuple[CSR, int]:
+    c, st = canon(g, comm, key)
+    if st == 2 and int(np.diff(g.off.astype(np.int64)).max(initial=0)) > 64 \
+            and int(g.adj.max(initial=0)) < g.n:
+        return canon_py(g, comm, key)
+    return c, st
+
+
 def gvn_normal_form(g: CSR, lab: np.ndarray, root: int) -> tuple[CSR, np.ndarray, int]:
     """Value numbering to a fixpoint on a DAG (#37): merge nodes with equal
     one-pass colours (#38), keep one representative per colour (its operand
@@ -343,6 +366,44 @@ def rank_colours_mixed(g: CSR, init: np.ndarray, comm: np.ndarray,
     return col if ok else None
 
 
+def rank_users_ported(g: CSR, base: np.ndarray, comm: np.ndarray,
+                      users_first: np.ndarray) -> np.ndarray | None:
+    """Keys over users that see operand positions (#58), by the Pia kernel
+    `rank_users_ported`: a node's key is a hash of its base key and the
+    multiset of its uses, each the user's key, with the operand position
+    when the user is ordered. Preserved by every mixed isomorphism
+    (`key_invariant_of_portedDown`). None if some user comes after one of
+    its operands in `users_first`."""
+    col = np.zeros(g.n, dtype=np.uint64)
+    acc = np.zeros(g.n, dtype=np.uint64)
+    fin = np.zeros(g.n, dtype=np.uint8)
+    ok = lib().rank_users_ported(*sl(g.off), *sl(g.adj), *sl(np.ascontiguousarray(users_first, np.uint32)),
+                                 *sl(np.ascontiguousarray(base, np.uint64)),
+                                 *sl(np.ascontiguousarray(comm, np.uint8)), *sl(col), *sl(acc), *sl(fin))
+    return col if ok else None
+
+
+def rank_users_ported_py(g: CSR, base, comm, users_first) -> np.ndarray:
+    """Python reference for `rank_users_ported` (same hash, bit for bit)."""
+    col = [0] * g.n
+    acc = [0] * g.n
+    for x in users_first.tolist():
+        c = _mix((_mix((int(base[x]) + 1) & MASK) + _mix((acc[x] + 0x9E3779B97F4A7C15) & MASK)) & MASK)
+        col[x] = c
+        lo = int(g.off[x])
+        for k in range(lo, int(g.off[x + 1])):
+            y = int(g.adj[k])
+            t = _mix((c + 1) & MASK)
+            if not comm[x]:
+                t = _mix((t + (k - lo) + 1) & MASK)
+            acc[y] = (acc[y] + t) & MASK
+    return np.array(col, dtype=np.uint64)
+
+
+# Keys over users see operand positions (#58). False: the counting pass of #47.
+PORTED_USERS = True
+
+
 def mixed_keys(g1: CSR, lab1: np.ndarray, comm1: np.ndarray,
                g2: CSR, lab2: np.ndarray, comm2: np.ndarray, updown: int = 0) -> np.ndarray:
     """Keys every mixed isomorphism preserves: the order-aware colouring of
@@ -352,7 +413,9 @@ def mixed_keys(g1: CSR, lab1: np.ndarray, comm1: np.ndarray,
     With `updown` rounds (#47), each round refines the keys by a pass over
     the users (the counting pass `rank_colours` on the transpose, invariant
     by `key_invariant_of_downWellDefined`), then by another order-aware pass
-    with those keys as labels (`MixedIso.relabel`)."""
+    with those keys as labels (`MixedIso.relabel`). With `PORTED_USERS` the
+    pass over the users also sees which operand of an ordered user the node
+    is (`rank_users_ported`, `key_invariant_of_portedDown`)."""
     u = union(g1, g2)
     lab = np.concatenate([lab1, lab2]).astype(np.uint64)
     order = topo_order(u)
@@ -364,7 +427,8 @@ def mixed_keys(g1: CSR, lab1: np.ndarray, comm1: np.ndarray,
                 rev = P.transpose(u, P.Work(), "keys")
                 back = np.ascontiguousarray(order[::-1])
                 for _ in range(updown):
-                    down = rank_colours(rev, col, back)
+                    down = (rank_users_ported(u, col, comm, back) if PORTED_USERS
+                            else rank_colours(rev, col, back))
                     col = rank_colours_mixed(u, down, comm, order)
             return col
     if ORDER_AWARE_CYCLES:
@@ -488,8 +552,8 @@ def _mixed(g1, lab1, comm1, r, g2, lab2, comm2, s, depth, max_marks, stats):
     k1, k2 = key[: g1.n], key[g1.n:]
     if k1[r] != k2[s]:
         return "not", None
-    c1, st1 = canon(g1, comm1, k1)
-    c2, st2 = canon(g2, comm2, k2)
+    c1, st1 = _canon(g1, comm1, k1)
+    c2, st2 = _canon(g2, comm2, k2)
     if st1 == 2 or st2 == 2:
         raise ValueError("malformed graph or a commutative node with more than 64 operands")
     if st2 == 1 and depth == 0:
@@ -499,8 +563,8 @@ def _mixed(g1, lab1, comm1, r, g2, lab2, comm2, s, depth, max_marks, stats):
         k1, k2 = key[: g1.n], key[g1.n:]
         if k1[r] != k2[s]:
             return "not", None
-        c1, st1 = canon(g1, comm1, k1)
-        c2, st2 = canon(g2, comm2, k2)
+        c1, st1 = _canon(g1, comm1, k1)
+        c2, st2 = _canon(g2, comm2, k2)
     if st2 == 0:
         for g, c in ((g1, c1), (g2, c2)):        # the canonical form permutes operands only
             src = np.repeat(np.arange(g.n, dtype=np.uint64),
