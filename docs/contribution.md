@@ -161,6 +161,33 @@ Its *results* are now checked instead (#8, `MetaGraph/KernelSpec.lean`):
 The step from the Pia `ensures` clauses to the Lean structure
 `EquitableCert` is a manual transcription, field for field.
 
+### 4. The compiler setting: when the linear-time check is isomorphism (proved)
+
+The question started in compilers: two instruction DAGs, equivalent under
+`E` where instructions can be equivalent but not identical. On DAGs that
+relaxation is checkable in time linear in the edges, because bisimilarity is
+computable by rank (cited: Dovier, Piazza and Policriti). What it decides is
+equal unfoldings: the same expressions up to `E`. Isomorphism also needs the
+sharing to agree.
+
+`iso_iff_roots_bisimilar` (`MetaGraph/Extensional.lean`, #35) says when the
+two coincide. If both graphs are *extensional*, meaning CSE/GVN has run to a
+fixpoint, and every node is reachable from the roots, then isomorphism under
+the labels is exactly bisimilarity of the roots. Acyclicity and finiteness
+are not needed for this.
+
+The fact itself is classical. It is the uniqueness of the bisimulation
+collapse, as in Aczel's strongly extensional graphs and minimal automata.
+What is new here is the machine-checked statement for any label relation
+`E`, tied to the iso = bisimulation + bijection theorem.
+
+Next steps:
+
+- #37: the GVN quotient is extensional and bisimilar to the graph.
+- #38: one-pass rank refinement, in Lean and as a Pia kernel with an
+  `O(n + m)` cost bound.
+- #39: ordered operands, where a rooted graph is deterministic.
+
 ## Not new, and not claimed
 
 - **Polynomial time.** Trees are decidable in linear time (Aho, Hopcroft

@@ -18,3 +18,4 @@ import MetaGraph.Rooted
 import MetaGraph.Amenable
 import MetaGraph.ColourRefinement
 import MetaGraph.KernelSpec
+import MetaGraph.Extensional
