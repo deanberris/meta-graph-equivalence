@@ -169,6 +169,35 @@ def rank_colours(g: CSR, init: np.ndarray, order: np.ndarray) -> np.ndarray | No
     return col if ok else None
 
 
+def port_iso(g1: CSR, lab1: np.ndarray, r: int, g2: CSR, lab2: np.ndarray, s: int,
+             certify: bool = True) -> np.ndarray | None:
+    """Isomorphism of rooted graphs with ordered operands (#39): port p of a
+    node is its p-th successor in CSR order. One parallel traversal from
+    (r, s) by the Pia kernel `port_iso`; returns the map G -> H, or None. By
+    `portIso_iff` (MetaGraph/Ports.lean) the traversal's map is the only
+    candidate, so None is the right answer whenever it fails. With
+    `certify`, a returned map is checked by `check_port_iso`, whose
+    acceptance implies a port isomorphism (`portIso_of_cert`)."""
+    n = g1.n
+    if g2.n != n or g1.adj.size != g2.adj.size or n == 0:
+        return None
+    f = np.zeros(n, np.uint32)
+    g = np.zeros(n, np.uint32)
+    q = np.zeros(n, np.uint32)
+    l1 = np.ascontiguousarray(lab1, dtype=np.uint64)
+    l2 = np.ascontiguousarray(lab2, dtype=np.uint64)
+    ok = lib().port_iso(*sl(g1.off), *sl(g1.adj), *sl(l1), *sl(g2.off), *sl(g2.adj), *sl(l2),
+                        U32(r), U32(s), *sl(f), *sl(g), *sl(q))
+    if not ok:
+        return None
+    if certify:
+        src = np.repeat(np.arange(n, dtype=np.uint32), np.diff(g1.off.astype(np.int64)))
+        if not lib().check_port_iso(*sl(g1.off), *sl(g1.adj), *sl(src), *sl(l1),
+                                    *sl(g2.off), *sl(g2.adj), *sl(l2), *sl(f), *sl(g)):
+            raise RuntimeError("port_iso returned a map that check_port_iso rejects")
+    return f
+
+
 def stable_py(g: CSR, init: np.ndarray, count: Count) -> tuple[np.ndarray, int]:
     """The same fixpoint driven from Python one round at a time (kept as a
     cross-check for `stable`)."""

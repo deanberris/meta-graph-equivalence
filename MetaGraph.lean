@@ -20,3 +20,5 @@ import MetaGraph.ColourRefinement
 import MetaGraph.KernelSpec
 import MetaGraph.Extensional
 import MetaGraph.RankRefinement
+import MetaGraph.Ports
+import MetaGraph.PortSpec

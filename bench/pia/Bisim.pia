@@ -76,6 +76,12 @@ interface C @abi(c) = sig
     -> (init : [u64]) -> (pi : [u32]) -> (back : [u32]) -> bool
   let rank_colours : (off : [u32]) -> (adj : [u32]) -> (order : [u32]) -> (init : [u64])
     -> (col : inout mutable [u64]) -> (pos : inout mutable [u32]) -> bool
+  let port_iso : (off1 : [u32]) -> (adj1 : [u32]) -> (init1 : [u64]) -> (off2 : [u32])
+    -> (adj2 : [u32]) -> (init2 : [u64]) -> (r : u32) -> (s : u32)
+    -> (f : inout mutable [u32]) -> (g : inout mutable [u32])
+    -> (queue : inout mutable [u32]) -> bool
+  let check_port_iso : (off1 : [u32]) -> (adj1 : [u32]) -> (src1 : [u32]) -> (init1 : [u64])
+    -> (off2 : [u32]) -> (adj2 : [u32]) -> (init2 : [u64]) -> (f : [u32]) -> (g : [u32]) -> bool
 end
 
 (** The cell of pair `(a, b)` in a dense `n1 * n2` relation. *)
@@ -1222,3 +1228,154 @@ let rank_colours (off : [u32]) (adj : [u32]) (order : [u32]) (init : [u64])
       else ok <- false
     done;
     ok)
+
+(* ---- Ordered operands: rooted port-graph isomorphism (issue #39) ---- *)
+
+(** Isomorphism of rooted graphs with ordered operands (issue #39): one
+    parallel traversal from (r, s), following port p of u in G and of f u in
+    H together. Fails at the first pair with different labels or degrees, or
+    the first node matched twice. Proved: memory safety and a cost of at
+    most 3n + m loop iterations on any input. *)
+let port_iso (off1 : [u32]) (adj1 : [u32]) (init1 : [u64]) (off2 : [u32]) (adj2 : [u32])
+    (init2 : [u64]) (r : u32) (s : u32) (f : inout mutable [u32]) (g : inout mutable [u32])
+    (queue : inout mutable [u32]) : bool
+  costs iterations <= 3 * len f + len adj1
+=
+  let n = len f in
+  if n >= max u32 || len g <> n || len queue <> n || len off1 <> n + 1 || len off2 <> n + 1
+     || len init1 <> n || len init2 <> n || r >= n || s >= n then false
+  else (
+    for x in 0 .. n invariant spent iterations <= x do
+      f.[x] <- max u32;
+      g.[x] <- max u32
+    done;
+    f.[r] <- s;
+    g.[s] <- r;
+    queue.[0] <- r;
+    let head : mutable usize = 0 in
+    let tail : mutable usize = 1 in
+    let used : mutable usize = 0 in
+    let ok : mutable bool = true in
+    while ok && head < tail
+      invariant head <= tail && tail <= n && used <= len adj1
+      invariant spent iterations <= n + head + used
+      decreases n - head
+    do
+      let u = queue.[head] in
+      head <- head + 1;
+      if u < n && f.[u] < n then (
+        let v = f.[u] in
+        let lo1 = off1.[u] in
+        let hi1 = off1.[u + 1] in
+        let lo2 = off2.[v] in
+        let hi2 = off2.[v + 1] in
+        if init1.[u] = init2.[v] && lo1 <= hi1 && hi1 <= len adj1 && lo2 <= hi2
+           && hi2 <= len adj2 && hi1 - lo1 = hi2 - lo2 && hi1 - lo1 <= len adj1 - used then (
+          for p in 0 .. hi1 - lo1
+            invariant head <= tail && tail <= n
+            invariant spent iterations <= n + head + used + p
+          do
+            let a = adj1.[lo1 + p] in
+            let b = adj2.[lo2 + p] in
+            if a < n && b < n then (
+              if f.[a] = max u32 && g.[b] = max u32 then (
+                if tail < n then (
+                  f.[a] <- b;
+                  g.[b] <- a;
+                  queue.[tail] <- a;
+                  tail <- tail + 1)
+                else ok <- false)
+              else if f.[a] = b && g.[b] = a then ()
+              else ok <- false)
+            else ok <- false
+          done;
+          used <- used + (hi1 - lo1))
+        else ok <- false)
+      else ok <- false
+    done;
+    ok && tail = n)
+
+(** f is a bijection with inverse g. *)
+let spec perm_at (f : [u32]) (g : [u32]) (x : usize) : bool =
+  x < len f && f.[x] < len g && g.[f.[x]] = x
+
+let perm_at_c (f : [u32]) (g : [u32]) (x : usize) : bool
+  ensures result = perm_at f g x
+= x < len f && f.[x] < len g && g.[f.[x]] = x
+
+(** x and f x have equal labels and degrees. *)
+let spec node_at (off1 : [u32]) (init1 : [u64]) (off2 : [u32]) (init2 : [u64])
+    (f : [u32]) (x : usize) : bool =
+  x < len f && x < len init1 && 0 < len off1 && x < len off1 - 1 &&
+  f.[x] < len init2 && 0 < len off2 && f.[x] < len off2 - 1 &&
+  init1.[x] = init2.[f.[x]] &&
+  wide off1.[x + 1] + wide off2.[f.[x]] = wide off2.[f.[x] + 1] + wide off1.[x]
+
+let node_at_c (off1 : [u32]) (init1 : [u64]) (off2 : [u32]) (init2 : [u64])
+    (f : [u32]) (x : usize) : bool
+  ensures result = node_at off1 init1 off2 init2 f x
+=
+  if x < len f && x < len init1 && 0 < len off1 && x < len off1 - 1 &&
+     f.[x] < len init2 && 0 < len off2 && f.[x] < len off2 - 1 then (
+    let a : u64 = off1.[x + 1] in
+    let b : u64 = off2.[f.[x]] in
+    let c : u64 = off2.[f.[x] + 1] in
+    let d : u64 = off1.[x] in
+    init1.[x] = init2.[f.[x]] && a + b = c + d)
+  else false
+
+(** Port k - off1 (src1 k) of src1 k leads, under f, to the same port of
+    f (src1 k): adj2 at that slot is f (adj1 k). *)
+let spec edge_at (off1 : [u32]) (adj1 : [u32]) (src1 : [u32]) (off2 : [u32])
+    (adj2 : [u32]) (f : [u32]) (k : usize) : bool =
+  k < len src1 && k < len adj1 && k < max u32 && src1.[k] < len f &&
+  src1.[k] < len off1 && f.[src1.[k]] < len off2 && off1.[src1.[k]] <= k &&
+  adj1.[k] < len f &&
+  wide off2.[f.[src1.[k]]] + (k - off1.[src1.[k]]) < len adj2 &&
+  adj2.[off2.[f.[src1.[k]]] + (k - off1.[src1.[k]])] = f.[adj1.[k]]
+
+let edge_at_c (off1 : [u32]) (adj1 : [u32]) (src1 : [u32]) (off2 : [u32])
+    (adj2 : [u32]) (f : [u32]) (k : usize) : bool
+  ensures result = edge_at off1 adj1 src1 off2 adj2 f k
+=
+  if k < len src1 && k < len adj1 && k < max u32 && src1.[k] < len f &&
+     src1.[k] < len off1 && f.[src1.[k]] < len off2 && off1.[src1.[k]] <= k &&
+     adj1.[k] < len f then (
+    let base : u64 = off2.[f.[src1.[k]]] in
+    let d : u64 = k - off1.[src1.[k]] in
+    if base + d < len adj2 then adj2.[base + d] = f.[adj1.[k]] else false)
+  else false
+
+(** The certificate check for an isomorphism of port graphs (issue #39). *)
+let check_port_iso (off1 : [u32]) (adj1 : [u32]) (src1 : [u32]) (init1 : [u64])
+    (off2 : [u32]) (adj2 : [u32]) (init2 : [u64]) (f : [u32]) (g : [u32]) : bool
+  ensures result ==> len off1 = len f + 1 && off1.[0] = 0 && off1.[len f] = len adj1
+  ensures result ==> len off1 = len f + 1 ==>
+    (forall (x in 0 .. len f). off1.[x] <= off1.[x + 1] && off1.[x + 1] <= len adj1)
+  ensures result ==> (forall (k in 0 .. len adj1). adj1.[k] < len f)
+  ensures result ==> len src1 = len adj1
+  ensures result ==> (forall (k in 0 .. len adj1). owns off1 (len f) src1.[k] k)
+  ensures result ==> len g = len f
+  ensures result ==> (forall (x in 0 .. len f). perm_at f g x)
+  ensures result ==> (forall (x in 0 .. len f). node_at off1 init1 off2 init2 f x)
+  ensures result ==> (forall (k in 0 .. len adj1). edge_at off1 adj1 src1 off2 adj2 f k)
+=
+  if len g <> len f then false
+  else if shape_ok off1 adj1 (len f) then (
+    if src_ok off1 src1 (len f) then (
+      let x : mutable usize = 0 in
+      while x < len f && perm_at_c f g x && node_at_c off1 init1 off2 init2 f x
+        invariant x <= len f
+        invariant forall (y in 0 .. x). perm_at f g y
+        invariant forall (y in 0 .. x). node_at off1 init1 off2 init2 f y
+        decreases len f - x
+      do x <- x + 1 done;
+      let k : mutable usize = 0 in
+      while k < len adj1 && edge_at_c off1 adj1 src1 off2 adj2 f k
+        invariant k <= len adj1
+        invariant forall (j in 0 .. k). edge_at off1 adj1 src1 off2 adj2 f j
+        decreases len adj1 - k
+      do k <- k + 1 done;
+      x = len f && k = len adj1)
+    else false)
+  else false

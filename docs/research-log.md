@@ -245,3 +245,26 @@ and files it produced.
       - 10⁶ nodes: 55 ms against 214 ms for the fixpoint.
       - The Python topological sort (1.5 s) is not yet a kernel.
     → `bench/pia/Bisim.pia`, `bench/ir.py`.
+24. **Do #39: ordered operands.** (2026-12-11)
+    - Proved, for port graphs (at most one edge per node and operand
+      position):
+      - `PairReach.le`: from the roots, every port bisimulation contains
+        the pairs reached by following equal ports.
+      - `portBisimilar_iff`: bisimilarity is agreement on those pairs.
+      - `portIso_iff`: isomorphism is agreement plus a bijection. Only `G`
+        needs to be reachable from its root.
+      - `portIso_unique`: at most one isomorphism fixes the root.
+      - `PortIso.toIso`: the link back to digraph isomorphism.
+    → `MetaGraph/Ports.lean`.
+    - Pia:
+      - `port_iso`, the traversal, with a proved cost bound of `3n + m`
+        iterations.
+      - `check_port_iso`, with ∀-postconditions. `portIso_of_cert` turns
+        its acceptance into a port isomorphism.
+      - All 882 goals of `Bisim.pia` prove.
+    → `MetaGraph/PortSpec.lean`.
+    - `bench/test_ports.py`:
+      - 1500 pairs agree with brute force. 751 are isomorphic, and 18 are
+        bisimilar but not isomorphic.
+      - At 10⁶ nodes: 173 ms, or 252 ms with the certificate.
+    - New direction: #42, mixed commutative and ordered operands.
