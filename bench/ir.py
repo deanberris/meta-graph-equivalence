@@ -136,7 +136,18 @@ def certified(g: CSR, init: np.ndarray, blk: np.ndarray) -> bool:
 
 def topo_order(g: CSR) -> np.ndarray | None:
     """Nodes sinks first (every successor before its node), or None if g has a
-    cycle. Kahn's algorithm on the reversed edges, in numpy."""
+    cycle: the Pia kernels `transpose` and `topo_sinks_first` (Kahn's
+    algorithm, proved within 3n + m iterations). The order is checked again
+    by `rank_colours`, so it need not be trusted."""
+    rev = P.transpose(g, P.Work(), "topo")
+    order = np.zeros(g.n, dtype=np.uint32)
+    deg = np.zeros(g.n, dtype=np.uint32)
+    k = lib().topo_sinks_first(*sl(g.off), *sl(rev.off), *sl(rev.adj), *sl(order), *sl(deg))
+    return order if k == g.n else None
+
+
+def topo_order_py(g: CSR) -> np.ndarray | None:
+    """The same order in numpy (kept as a cross-check for `topo_order`)."""
     n = g.n
     deg = np.diff(g.off.astype(np.int64))
     src = np.repeat(np.arange(n, dtype=np.int64), deg)

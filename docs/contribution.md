@@ -123,7 +123,7 @@ of this example is not done yet.
 ### 3. Verified kernels, each tied to a theorem (proved and measured)
 
 The kernels in `bench/pia/Bisim.pia` are proved by `piac --verify` to be
-memory safe and free of overflow on every input. There are 882 goals, none
+memory safe and free of overflow on every input. There are 931 goals, none
 failed. They cover refinement to the fixpoint, the hanging check, the
 layered check (`layered_side`) and the result checker (`check_equitable`). Each Python procedure in `bench/ir.py`
 names the Lean theorem it implements:
@@ -198,8 +198,15 @@ bound:
     needs no collisions, which the checker of #8 tests.
   - The Pia kernel `rank_colours` has a proved cost bound of `3n + m` loop
     iterations on any input.
-  - On a random DAG with 10⁶ nodes and 3.2·10⁶ edges it takes 55 ms, against
-    214 ms for the fixpoint, with the same partition (`bench/test_rank.py`).
+  - The sinks-first order it needs comes from the Pia kernel
+    `topo_sinks_first` (Kahn's algorithm, also within `3n + m` iterations).
+    That order is not trusted, because `rank_colours` rejects any order in
+    which a successor comes later.
+  - On a random DAG with 10⁶ nodes and 3.2·10⁶ edges, the order takes about
+    70 ms (numpy took 1.3 s) and the pass about 70 ms. Together that is
+    against about 200 ms for the fixpoint, with the same partition
+    (`bench/test_rank.py`). Timings vary by about a factor of 2 between
+    runs.
 
 - **Ordered operands** (#39, `MetaGraph/Ports.lean`):
   - Instruction operands are positional. With each edge labelled by its

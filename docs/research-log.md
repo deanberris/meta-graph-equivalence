@@ -268,3 +268,21 @@ and files it produced.
         bisimilar but not isomorphic.
       - At 10⁶ nodes: 173 ms, or 252 ms with the certificate.
     - New direction: #42, mixed commutative and ordered operands.
+25. **Implement the topological sort in Pia too.** (2026-12-11)
+    - New kernel `topo_sinks_first`: Kahn's algorithm on the predecessor
+      lists from `transpose`.
+      - It returns how many nodes it placed, which is `n` iff the graph is
+        acyclic.
+      - Its cost bound of `3n + m` iterations is proved for any input,
+        through the same run-time edge budget as `rank_colours`.
+      - All 931 goals prove.
+      - Its order needs no trust, because `rank_colours` validates it.
+    - `ir.topo_order` now uses it; the numpy version is kept as
+      `topo_order_py`.
+    - `test_rank.py`:
+      - The order is valid on 800 DAGs and `None` once a back edge is
+        added.
+      - 10⁶ nodes: about 70 ms against 1.3 s for numpy, so the whole
+        one-pass pipeline takes about 140 ms against about 200 ms for the
+        fixpoint.
+    → `bench/pia/Bisim.pia`, `bench/ir.py`.
