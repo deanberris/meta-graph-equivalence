@@ -55,6 +55,7 @@ the axioms `propext`, `Quot.sound` and `Classical.choice`:
 | `iso_iff_exists_assemblable` | pinned core with hanging out-trees | `Hanging.lean` |
 | `iso_iff_exists_layered` | undirected pendant trees on a pinned core | `Layered.lean` |
 | **`tree_iso_iff`** | **undirected trees of any cardinality, one individualisation** | `Rooted.lean` |
+| **`identified_of_layeredAfter`** | **colour counts alone identify finite undirected graphs layered after no individualisation** | `Amenable.lean` |
 
 The closest formal work is in Isabelle/HOL. Banković, Drecun and Marić
 verify McKay and Piperno's canonical-labelling *scheme*: a search tree with
@@ -78,6 +79,24 @@ Its proof uses Mathlib's `SimpleGraph.IsTree`. Path uniqueness gives each
 node a unique parent in the breadth-first layering. Adjacent nodes cannot
 lie at the same distance, because the shortest path to one would extend to
 a second path to the other.
+
+`identified_of_layeredAfter` is the formal bridge to amenability (#30).
+Take a finite undirected `G` that is layered after the empty tuple, and any
+finite undirected `H`. Then `G ≅ H` iff every node has as many
+counting-bisimilar partners across as its colour class has members on its
+own side, on both sides. That is exactly what equal colour counts in the
+stable refinement of `G ⊎ H` say. So on undirected graphs the local check
+on `H`'s side is implied by the counts, and these graphs are amenable in the
+sense of Arvind, Köbler, Rattan and Verbitsky. The proof:
+- carries pinned nodes across by counting;
+- shows that layers are invariant, by transferring walks along the
+  successor matchings and reversing them by symmetry;
+- pulls the parent, reach and edge conditions back to `G`.
+
+It also proves that counting bisimilarity has a converse and composes
+(`CountingBisimilar.symm` and `.trans`, which need only `Quot.sound`). The
+exhaustive check of all graphs on ≤ 7 nodes (below) agrees with the
+theorem.
 
 ### 2. A local assembly principle that also covers infinite graphs (proved)
 
@@ -132,8 +151,9 @@ kernels' functional correctness is also open (#8).
   and these are recognisable in `O((n + m) log n)` (Arvind, Köbler, Rattan
   and Verbitsky). With `k` individualisations, refinement decides its class
   in `n^O(k)`. Our classes sit inside these known ones.
-  - *Measured*: every undirected graph on ≤ 7 nodes in the layered class
-    with `k = 0` is amenable. We checked all 1252 graphs of the atlas
+  - *Measured*, and now *proved* in general (`identified_of_layeredAfter`):
+    every undirected graph on ≤ 7 nodes in the layered class with `k = 0`
+    is amenable. We checked all 1252 graphs of the atlas
     against every other graph of the same order.
 - **Speed.** Mature tools such as nauty, Traces and VF2++ are faster in
   general. Our kernels take milliseconds on our families, but we do not
@@ -144,13 +164,11 @@ kernels' functional correctness is also open (#8).
 
 ## What would strengthen the claim
 
-- A formal bridge to amenability: in Lean, show that undirected layered
-  graphs with `k = 0` are identified by colour counts alone (#30). This
-  would turn the measurement above into a theorem.
 - #18 (refinement computes counting bisimilarity) and #8 (kernel
   correctness). Together they would give an end-to-end verified decision
   procedure for trees.
-- The directed counterexample of section 2, formalised.
+- The directed counterexample of section 2, formalised. It shows that
+  `identified_of_layeredAfter` needs symmetry.
 - Twin components (#28) and incremental refinement (#25).
 
 ## Sources

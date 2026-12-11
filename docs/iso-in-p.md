@@ -401,6 +401,19 @@ individualisations in this class, so `decide_layered` remains the practical
 procedure for them. See `docs/contribution.md` for how this relates to the
 literature.
 
+## Proved here: colour counts alone suffice on undirected layered graphs (#30)
+
+`MetaGraph/Amenable.lean` proves `identified_of_layeredAfter`. For a finite
+symmetric `G` with `LayeredAfter G κ []` and any finite symmetric `H`,
+`G ≅ H` holds iff colour counts agree. That is, every node's
+counting-bisimilarity class on its own side has as many members as it has
+partners across. The local check on `H`'s side therefore adds nothing on
+undirected graphs, and these graphs are amenable. The exhaustive check of
+all graphs on ≤ 7 nodes agrees (`docs/contribution.md`). On digraphs with
+successor-only refinement the check does add power: pinned `p` and `q`
+with `p → x` and `q → y` have the same counts as `p → x`, `q → x` with `y`
+isolated. This example is stated but not formalised.
+
 ## Known, not formalised: the ladder above counting bisimulation
 
 Counting bisimulation looks at one pair of nodes at a time. The natural

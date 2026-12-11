@@ -149,3 +149,13 @@ and files it produced.
       verified kernels tied to theorems), what is not (polynomial time),
       and what would strengthen the claim (#30, #18, #8).
     → `bench/ir.py`, `docs/contribution.md`, `docs/iso-in-p.md`.
+19. **Do #30: the formal bridge to amenability.** (2026-12-11)
+    - Proved `identified_of_layeredAfter`. For a finite undirected `G`
+      layered after no individualisation, and any finite undirected `H`,
+      `G ≅ H` iff colour counts agree. So colour refinement alone
+      identifies these graphs, which turns the exhaustive check of
+      entry 18 into a theorem.
+    - Along the way: `CountingBisimilar.symm` and `.trans` (converse and
+      composition), walk transfer along counting bisimulations, and layer
+      invariance under equal counts.
+    → `MetaGraph/Amenable.lean`, `docs/contribution.md`, `docs/iso-in-p.md`.

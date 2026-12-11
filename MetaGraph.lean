@@ -15,3 +15,4 @@ import MetaGraph.Refinement
 import MetaGraph.Hanging
 import MetaGraph.Layered
 import MetaGraph.Rooted
+import MetaGraph.Amenable
