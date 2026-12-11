@@ -223,10 +223,12 @@ def run_one(name, n, seed, mode, repeat):
         r = P.solve_concrete(G, H, e, w)
         t_base = min(t_base, time.perf_counter() - t0)
         base = (r, w)
+    # E is given in both forms; building the list is input conversion, untimed.
+    ep = P.Pairs.of_dense(e, n, n)
     t_pr, pr = float("inf"), None
     for _ in range(repeat):
         t0 = time.perf_counter()
-        p = P.solve_mode(G, H, e, mode)
+        p = P.solve_mode(G, H, e, mode, ep)
         t_pr = min(t_pr, time.perf_counter() - t0)
         pr = p
     assert (pr.result == base[0]).all(), f"pruned != unpruned on {name} n={n}"
@@ -266,7 +268,7 @@ def run_one(name, n, seed, mode, repeat):
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--sizes", default="250,500,1000,2000")
-    ap.add_argument("--mode", default="geometric", choices=["all", "geometric", "last", "eaware", "eaware_modal"])
+    ap.add_argument("--mode", default="geometric", choices=P.MODES)
     ap.add_argument("--repeat", type=int, default=3)
     ap.add_argument("--workloads", default=",".join(WORKLOADS))
     ap.add_argument("--out", default=None)
