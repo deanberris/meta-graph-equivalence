@@ -123,7 +123,7 @@ of this example is not done yet.
 ### 3. Verified kernels, each tied to a theorem (proved and measured)
 
 The kernels in `bench/pia/Bisim.pia` are proved by `piac --verify` to be
-memory safe and free of overflow on every input. There are 1153 goals, none
+memory safe and free of overflow on every input. There are 1261 goals, none
 failed. They cover refinement to the fixpoint, the hanging check, the
 layered check (`layered_side`) and the result checker (`check_equitable`). Each Python procedure in `bench/ir.py`
 names the Lean theorem it implements:
@@ -156,7 +156,18 @@ Its *results* are now checked instead (#8, `MetaGraph/KernelSpec.lean`):
   `countingBisimilar_le_of_rounds` and `hash_rounds_step`: rounds whose
   colour is a function of the old colour and a commutative sum of hashed
   successor colours never separate counting bisimilar nodes, whatever the
-  collisions. That the Pia code has this shape is #33.
+  collisions.
+- **The Pia rounds have this shape, by a proved check (#33).** The Pia
+  kernel `check_round` accepts a round only when every signature is the
+  specified function of the node's block and the wrapping sum of the hashes
+  of its successors' blocks, and the new blocks are a function of the
+  signatures (witnessed by an untrusted sort, which the kernel checks).
+  `no_wrong_splits` (`MetaGraph/RoundSpec.lean`) reads those postconditions
+  as the hypotheses of `countingBisimilar_le_of_rounds`; `blocks_exact` adds
+  the `check_equitable` certificate and concludes that the blocks are
+  exactly counting bisimilarity. `ir.stable_certified` runs the same kernels
+  as `stable_counting` round by round under these checks
+  (`bench/test_rounds.py`).
 
 The step from the Pia `ensures` clauses to the Lean structure
 `EquitableCert` is a manual transcription, field for field.
@@ -275,8 +286,9 @@ Still open:
 
 Still open:
 
-- #33: a proof that the Pia kernels compute their signatures as the Lean
-  statements assume.
+- #56: the same round certificates for the other signature kernels, and a
+  direct spec of the one-call kernel `stable_counting` (#33 settles the
+  round-by-round run of counting refinement by checking).
 
 ## Not new, and not claimed
 
@@ -298,9 +310,11 @@ Still open:
 
 ## What would strengthen the claim
 
-- #33: the Pia spec of the refinement kernel's rounds. With #18 (done) and
-  the result checker of #8 (done), it would give an end-to-end verified
-  decision procedure for trees.
+- #56: with the round checks of #33 (done), #18 (done) and the result
+  checker of #8 (done), counting refinement is checked end to end when run
+  round by round. A direct spec of the one-call kernel, and generating the
+  Lean certificate structures from the Pia contracts instead of reading
+  them, would remove the remaining manual steps.
 - The directed counterexample of section 2, formalised. It shows that
   `identified_of_layeredAfter` needs symmetry.
 - Twin components (#28) and incremental refinement (#25).

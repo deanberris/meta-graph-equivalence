@@ -387,3 +387,26 @@ and files it produced.
     - `ir.local_iso`, with Python reference `canon_rank_py`.
     - `bench/test_local.py`: 2000 pairs agree with brute force; fused
       pass 0.17 s and whole check 0.75 s at 10⁶ nodes.
+32. **Do #33 next: the Pia side of "no wrong splits".** (2026-12-11)
+    - Approach: check each round instead of proving the hash table.
+      Proving the linear-probing `renumber` functional looked too hard for
+      the solver; a checker with an untrusted sort as witness is linear
+      and proves.
+    - Pia kernels `check_fn` and `check_round` (spec functions `hterm`,
+      `ssum`, `sigv`, `sig_at`, `step_at`); 1261 goals prove. `sig_at`
+      had to be `@opaque` with a runtime twin, or the quantified
+      invariant hung.
+    - Proved in Lean: `FnCert.fn`, `no_wrong_splits`, `blocks_exact`
+      (standard three axioms).
+    → `MetaGraph/RoundSpec.lean`.
+    - `ir.stable_certified` runs `refine_counting` and `renumber` round
+      by round under the checks, then `check_equitable`.
+    - `bench/test_rounds.py`: 600 graphs, 1525 rounds, all accepted, same
+      blocks as `stable_counting` and as a brute-force refinement;
+      changed signatures, wrong splits and bad witnesses all rejected.
+      Certified run 0.31 to 0.44 s against 0.04 s uncertified on 200,000
+      to 300,000 nodes.
+    - Not covered: the one-call kernel `stable_counting`, the other
+      signature kernels, and the hand transcription of Pia contracts into
+      Lean structures.
+    - New direction: #56.

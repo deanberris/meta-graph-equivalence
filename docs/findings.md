@@ -40,7 +40,10 @@ hashed consistently with "same", the graph has no infinite forward path,
 and hashes do not collide.
 
 Limit: the hash-collision condition is an assumption of the theorems. The
-kernels are not proved to compute their signatures (#33).
+kernels of this section are not proved to compute their signatures (#56).
+For counting refinement the gap is closed by checking each round (#33,
+`MetaGraph/RoundSpec.lean`): a run that the proved Pia checkers accept
+returns exactly counting bisimilarity, collisions or not.
 
 ## 2. Isomorphism: equivalence plus a bijection that is often free
 

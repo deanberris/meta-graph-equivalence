@@ -96,6 +96,9 @@ interface C @abi(c) = sig
   let canon_rank : (off : [u32]) -> (adj : [u32]) -> (slot : [u32]) -> (clab : [u64])
     -> (order : [u32]) -> (cadj : inout mutable [u32]) -> (col : inout mutable [u64])
     -> (pos : inout mutable [u32]) -> bool
+  let check_fn : (key : [u64]) -> (blk : [u32]) -> (ord : [u32]) -> (inv : [u32]) -> bool
+  let check_round : (off : [u32]) -> (adj : [u32]) -> (blk : [u32]) -> (sgn : [u64])
+    -> (nblk : [u32]) -> (ord : [u32]) -> (inv : [u32]) -> bool
 end
 
 (** The cell of pair `(a, b)` in a dense `n1 * n2` relation. *)
@@ -1776,3 +1779,136 @@ let canon_rank (off : [u32]) (adj : [u32]) (slot : [u32]) (clab : [u64]) (order 
       else ok <- false
     done;
     ok)
+
+(* ---- Certificate check for refinement rounds: no wrong splits (issue #33) ---- *)
+
+(** The hash of the block of edge k's target, as `refine_counting` adds it. *)
+let spec hterm (adj : [u32]) (blk : [u32]) (k : usize) : u64 =
+  if k < len adj && adj.[k] < len blk then mix (wadd blk.[adj.[k]] 1) else 0
+
+let hterm_c (adj : [u32]) (blk : [u32]) (k : usize) : u64
+  ensures result = hterm adj blk k
+= if k < len adj && adj.[k] < len blk then mix (wadd blk.[adj.[k]] 1) else 0
+
+(** The wrapping sum of `hterm` over the edges `lo .. k`. *)
+let rec spec ssum (adj : [u32]) (blk : [u32]) (lo : usize) (k : usize) : u64
+  decreases k
+= if k <= lo then 0 else wadd (ssum adj blk lo (k - 1)) (hterm adj blk (k - 1))
+
+let sum_c (adj : [u32]) (blk : [u32]) (lo : usize) (hi : usize) : u64
+  requires lo <= hi && hi <= len adj
+  ensures result = ssum adj blk lo hi
+=
+  let acc : mutable u64 = 0 in
+  for k in lo .. hi
+    invariant acc = ssum adj blk lo k
+  do
+    assert ssum adj blk lo (k + 1) = wadd (ssum adj blk lo k) (hterm adj blk k);
+    acc <- wadd acc (hterm_c adj blk k)
+  done;
+  acc
+
+(** The signature from a node's block and the sum over its successors. *)
+let spec sigv (b : u32) (acc : u64) : u64 =
+  mix (wadd (mix (wadd b 1)) (mix (wadd acc 0x9E3779B97F4A7C15)))
+
+let sigv_c (b : u32) (acc : u64) : u64
+  ensures result = sigv b acc
+= mix (wadd (mix (wadd b 1)) (mix (wadd acc 0x9E3779B97F4A7C15)))
+
+(** `sgn.[x]` is the signature of x: a function of its block and the sum of
+    the hashes of its successors' blocks. *)
+let spec sig_at (off : [u32]) (adj : [u32]) (blk : [u32]) (sgn : [u64]) (x : usize) : bool @opaque =
+  x < len sgn && x < len blk && x + 1 < len off && off.[x] <= off.[x + 1]
+  && off.[x + 1] <= len adj
+  && sgn.[x] = sigv blk.[x] (ssum adj blk off.[x] off.[x + 1])
+
+let sig_at_c (off : [u32]) (adj : [u32]) (blk : [u32]) (sgn : [u64]) (x : usize) : bool
+  ensures result = sig_at off adj blk sgn x
+  with sig_at
+=
+  if x < len sgn && x < len blk && x + 1 < len off then (
+    if off.[x] <= off.[x + 1] && off.[x + 1] <= len adj then (
+      let acc = sum_c adj blk off.[x] off.[x + 1] in
+      sgn.[x] = sigv_c blk.[x] acc)
+    else false)
+  else false
+
+(** Along the order `ord`, keys do not decrease, and neighbours with equal
+    keys have equal blocks. With `ord` a permutation this makes the block a
+    function of the key (`FnCert.fn`, MetaGraph/RoundSpec.lean). *)
+let spec step_at (key : [u64]) (blk : [u32]) (ord : [u32]) (j : usize) : bool =
+  j < len ord && ord.[j] < len key && ord.[j] < len blk &&
+  (j + 1 < len ord ==>
+    ord.[j + 1] < len key && ord.[j + 1] < len blk && key.[ord.[j]] <= key.[ord.[j + 1]] &&
+    (key.[ord.[j]] = key.[ord.[j + 1]] ==> blk.[ord.[j]] = blk.[ord.[j + 1]]))
+
+let step_at_c (key : [u64]) (blk : [u32]) (ord : [u32]) (j : usize) : bool
+  ensures result = step_at key blk ord j
+=
+  if j < len ord then (
+    if ord.[j] < len key && ord.[j] < len blk then (
+      if 0 < len ord && j < len ord - 1 then (
+        if ord.[j + 1] < len key && ord.[j + 1] < len blk then (
+          if key.[ord.[j]] < key.[ord.[j + 1]] then true
+          else if key.[ord.[j]] = key.[ord.[j + 1]] then blk.[ord.[j]] = blk.[ord.[j + 1]]
+          else false)
+        else false)
+      else true)
+    else false)
+  else false
+
+(** The block is a function of the key: accepted only when `ord` (with
+    inverse `inv`) is a permutation of the nodes that sorts them by key, and
+    neighbours with equal keys share a block. The order is an untrusted
+    certificate; a sort produces it. Used for round 0 with the labels as
+    keys. *)
+let check_fn (key : [u64]) (blk : [u32]) (ord : [u32]) (inv : [u32]) : bool
+  ensures result ==> len key = len blk && len ord = len blk && len inv = len blk
+  ensures result ==> (forall (j in 0 .. len ord). perm_at ord inv j)
+  ensures result ==> (forall (j in 0 .. len ord). step_at key blk ord j)
+=
+  if len key <> len blk || len ord <> len blk || len inv <> len blk then false
+  else (
+    let j : mutable usize = 0 in
+    while j < len ord && perm_at_c ord inv j && step_at_c key blk ord j
+      invariant j <= len ord
+      invariant forall (i in 0 .. j). perm_at ord inv i
+      invariant forall (i in 0 .. j). step_at key blk ord i
+      decreases len ord - j
+    do j <- j + 1 done;
+    j = len ord)
+
+let sig_ok (off : [u32]) (adj : [u32]) (blk : [u32]) (sgn : [u64]) : bool
+  ensures result ==> (forall (x in 0 .. len blk). sig_at off adj blk sgn x)
+=
+  let x : mutable usize = 0 in
+  while x < len blk && sig_at_c off adj blk sgn x
+    invariant x <= len blk
+    invariant forall (y in 0 .. x). sig_at off adj blk sgn y
+    decreases len blk - x
+  do x <- x + 1 done;
+  x = len blk
+
+(** One refinement round, checked (issue #33). Accepted only when `sgn` is
+    the signature of every node under the blocks `blk`, exactly as
+    `refine_counting` computes it, and the new blocks `nblk` are a function
+    of the signature (`check_fn`). So nodes with equal blocks whose
+    successors match block for block get equal new blocks: the step
+    condition of `countingBisimilar_le_of_rounds`. A run whose rounds are
+    all accepted never separates counting bisimilar nodes, whatever the
+    hash (`no_wrong_splits`, MetaGraph/RoundSpec.lean). *)
+let check_round (off : [u32]) (adj : [u32]) (blk : [u32]) (sgn : [u64]) (nblk : [u32])
+    (ord : [u32]) (inv : [u32]) : bool
+  ensures result ==> len off = len blk + 1 && off.[0] = 0 && off.[len blk] = len adj
+  ensures result ==> (forall (k in 0 .. len adj). adj.[k] < len blk)
+  ensures result ==> (forall (x in 0 .. len blk). sig_at off adj blk sgn x)
+  ensures result ==> len sgn = len nblk && len ord = len nblk && len inv = len nblk
+    && len nblk = len blk
+  ensures result ==> (forall (j in 0 .. len ord). perm_at ord inv j)
+  ensures result ==> (forall (j in 0 .. len ord). step_at sgn nblk ord j)
+=
+  if len nblk <> len blk then false
+  else if shape_ok off adj (len blk) then
+    sig_ok off adj blk sgn && check_fn sgn nblk ord inv
+  else false

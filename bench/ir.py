@@ -88,6 +88,76 @@ def stable(g: CSR, init: np.ndarray, count: Count) -> tuple[np.ndarray, int]:
     return blk.copy(), int(k)
 
 
+def _order(key: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """An untrusted sorting witness for `check_fn`/`check_round`: the nodes in
+    non-decreasing key order and the inverse permutation."""
+    ord_ = np.argsort(key, kind="stable").astype(np.uint32)
+    inv = np.empty(key.size, dtype=np.uint32)
+    inv[ord_] = np.arange(key.size, dtype=np.uint32)
+    return ord_, inv
+
+
+def check_fn(key: np.ndarray, blk: np.ndarray) -> bool:
+    """Whether the Pia kernel `check_fn` accepts that blk is a function of
+    key (equal keys, equal blocks), given a sort of the keys as witness."""
+    key = np.ascontiguousarray(key, dtype=np.uint64)
+    blk = np.ascontiguousarray(blk, dtype=np.uint32)
+    ord_, inv = _order(key)
+    return bool(lib().check_fn(*sl(key), *sl(blk), *sl(ord_), *sl(inv)))
+
+
+def check_round(g: CSR, blk: np.ndarray, sgn: np.ndarray, nblk: np.ndarray) -> bool:
+    """Whether the Pia kernel `check_round` accepts one refinement round: sgn
+    is every node's counting signature under blk, and nblk is a function of
+    sgn. By MetaGraph/RoundSpec.lean, a run of accepted rounds never separates
+    counting-bisimilar nodes (`no_wrong_splits`)."""
+    ord_, inv = _order(sgn)
+    return bool(lib().check_round(*sl(g.off), *sl(g.adj), *sl(blk), *sl(sgn), *sl(nblk),
+                                  *sl(ord_), *sl(inv)))
+
+
+def stable_certified(g: CSR, init: np.ndarray, count: Count,
+                     stats: dict | None = None) -> tuple[np.ndarray, int]:
+    """The stable counting refinement of g from init, run round by round with
+    the same Pia kernels as `stable_counting` (`refine_counting`, `renumber`)
+    and every step checked by a proved kernel:
+
+    * round 0 and each later round by `check_fn`/`check_round`, so no two
+      counting-bisimilar nodes are ever separated (`no_wrong_splits`);
+    * the final blocks by `check_equitable`, so no two merged nodes differ,
+      and by `check_fn` against the certificate's representatives.
+
+    Together (`blocks_exact`) the blocks returned are exactly counting
+    bisimilarity. Raises if any check rejects."""
+    n = g.n
+    init = np.ascontiguousarray(init, dtype=np.uint64)
+    blk, k = renumber(init, count)
+    if not check_fn(init, blk):
+        raise RuntimeError("check_fn rejected the initial blocks")
+    sgn = np.zeros(n, dtype=np.uint64)
+    rounds = 0
+    while True:
+        count.steps += int(lib().refine_counting(U32(n), *sl(g.off), *sl(g.adj), *sl(blk), *sl(sgn)))
+        nblk, k2 = renumber(sgn, count)
+        if not check_round(g, blk, sgn, nblk):
+            raise RuntimeError(f"check_round rejected round {rounds}")
+        rounds += 1
+        blk = nblk
+        if k2 == k:
+            break
+        k = k2
+    count.refinements += 1
+    csr, src, rep, pi, back = certificate(g, blk)
+    if not lib().check_equitable(*sl(csr.off), *sl(csr.adj), *sl(src), *sl(rep),
+                                 *sl(init), *sl(pi), *sl(back)):
+        raise RuntimeError("check_equitable rejected the final blocks")
+    if not check_fn(blk.astype(np.uint64), rep):
+        raise RuntimeError("check_fn rejected the final blocks against the certificate")
+    if stats is not None:
+        stats["rounds"] = rounds
+    return blk, int(k)
+
+
 def certificate(g: CSR, blk: np.ndarray) -> tuple:
     """The untrusted certificate for `check_equitable`: the graph with each
     node's targets sorted, the edge owners, the colouring with each colour

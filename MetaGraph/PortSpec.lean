@@ -13,7 +13,7 @@ graphs (`csrPortGraph`: port `p` of `x` is its `p`-th successor
 
 A rejection is the right answer too: by `portIso_unique` and `portIso_iff`
 the traversal's map is the only candidate. That the kernel computes that map
-is not proved in Pia (#33 covers the analogous gap for refinement).
+is not proved in Pia (#33 closed the analogous gap for refinement by checking each round; #56 tracks this one).
 
 As in `KernelSpec.lean`, transcribing the Pia `ensures` clauses into
 `PortCert` is a manual step, field for field.
