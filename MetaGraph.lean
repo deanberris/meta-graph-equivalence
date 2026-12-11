@@ -22,3 +22,4 @@ import MetaGraph.Extensional
 import MetaGraph.RankRefinement
 import MetaGraph.Ports
 import MetaGraph.PortSpec
+import MetaGraph.Mixed
