@@ -190,3 +190,21 @@ and files it produced.
         brute force finds them equitable. 3.5 ms for the check at
         n = 200,000.
     → `MetaGraph/KernelSpec.lean`, `bench/pia/Bisim.pia`, `bench/ir.py`.
+21. **Context: the compiler origin of the question.** (2026-12-11)
+    - The owner's original setting: proving two instruction DAGs
+      equivalent under `E`, where instructions can be equivalent but not
+      identical. Relaxing to `E` gave structural equivalence in time linear
+      in the edges of both graphs.
+    - How it fits what is proved here:
+      - The linear-time relation is (counting) bisimilarity. It is linear
+        on DAGs by rank-ordered refinement (cited: Dovier, Piazza and
+        Policriti).
+      - It is equivalence of unfoldings: same computed expressions up to
+        `E`.
+      - It is isomorphism only once a bijection is added
+        (`iso_iff_countingBisim_bijective`). The difference is sharing.
+    - Conjecture (#35): on extensional (CSE-normal) rooted graphs,
+      bisimilarity under `E` *is* isomorphism. So the linear-time check
+      decides DAG isomorphism after value numbering.
+    → issue #35.
+
