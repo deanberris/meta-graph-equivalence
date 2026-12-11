@@ -155,6 +155,65 @@ automorphism pruning.
   the machine-checked decision procedure and the proved depth lower bound in
   the meta-graph framework.
 
+## Proved here: a larger class, with pinned cores and hanging trees (#20)
+
+`MetaGraph/Hanging.lean` proves a class that contains both `IR_k` and rooted
+trees. It has the same algorithm shape: `|W|^k` tuples, each costing one
+counting refinement plus a linear check.
+
+**Assembly without search** (`iso_of_assemblable`). This holds for any `E`
+and any counting bisimulation `R`. Call `(a, b)` *bi-unique* if `R a b` and
+each is the other's only `R`-partner. Suppose that in both graphs:
+- every node with no bi-unique partner has at most one parent;
+- every node is reachable from a node that has one.
+
+Then `G ≅ H`. The isomorphism starts at the bi-unique pairs and follows the
+local successor bijections that `R` provides, as in the tree proof:
+- unique parents make it a function and injective;
+- reachability makes it total and surjective.
+
+**The class** (`HangingAfter G κ as`). After individualising `as`, a node is
+*pinned* if refinement of `G` against itself relates it to no other node.
+`G` is in the class if:
+- every unpinned node has at most one parent;
+- every node is reachable from a pinned node.
+
+The picture is an `IR_k` core with out-trees hanging from it, full of twins.
+
+**The theorem** (`iso_iff_exists_assemblable`). If `G` is hanging after `as`,
+then for every `H`:
+
+    G ≅ H  ⟺  ∃ bs ∈ W^|as|,  CB with as individualised against bs
+              is assemblable.
+
+**The inclusions:**
+- `DiscreteAfter.hangingAfter`: `IR_k` is in the class with the same tuple.
+- `IsOutTree.hangingAfter`: every out-tree is in it with `k = 1`, namely its
+  root. This includes infinite trees.
+
+The class is strictly larger than every `IR_k`. A star with `n` leaves is an
+out-tree, but it has `n!` automorphisms, so by `card_aut_le` it is outside
+every fixed `IR_k`.
+
+**What is proved, cited and tested.**
+- *Proved in Lean*: the four results above. Their axioms are `propext`,
+  `Classical.choice` and `Quot.sound`.
+- *Cited*: that the colour classes of stable refinement give counting
+  bisimilarity (#18, as for `IR_k`). In code, "pinned" is therefore a
+  singleton cell, and "bi-unique" is a colour with one node on each side.
+- *Tested*: `bench/test_hanging.py` checks `bench/ir.py`'s
+  `hanging_witness` and `decide_hanging` against brute-force isomorphism on
+  900 small labelled digraphs: random digraphs, out-forests, and cores with
+  hanging trees. All agree.
+
+**The limit for undirected graphs.** In a symmetric digraph, every node of
+degree ≥ 2 has at least two parents. So for undirected graphs the class
+only absorbs twin *leaves* hanging from an `IR_k` core, not deeper pendant
+trees. Orienting edges away from the pinned core should remove this limit
+(#22).
+
+**Measurements.** Pending: the `bench/ir_run.py` comparison of the two methods (`--methods ir,hanging`) is running and will be recorded here.
+
 ## Known, not formalised: the ladder above counting bisimulation
 
 Counting bisimulation looks at one pair of nodes at a time. The natural
@@ -239,6 +298,6 @@ Tracked as GitHub issues with the `direction` label.
 5. **End-to-end correctness of `IR_k`.** Formalise that colour refinement
    computes counting bisimilarity (#18), and prove the implementation's
    polynomial cost bound in Pia (#21).
-6. **A larger proved class.** Combine twin and sibling reduction, as on trees,
-   with individualisation, giving a class that contains both `IR_k` and
-   rooted trees (#20).
+6. **A larger proved class.** Done in `MetaGraph/Hanging.lean` (#20): pinned
+   cores with hanging out-trees. Next is the undirected version, which needs
+   orientation away from the core (#22).
