@@ -76,6 +76,11 @@ def lib():
         sig("prune", ["u", "u", "u", "s", "s", "s", "s"], ctypes.c_uint64)
         sig("components", ["u", "u", "s", "s", "s", "s", "s"], ctypes.c_uint32)
         sig("cut", ["u", "u", "s", "s"], ctypes.c_uint64)
+        sig("components_sparse", ["u", "u"] + ["s"] * 8, ctypes.c_uint32)
+        sig("cut_sparse", ["u", "s", "s", "s", "s", "s"], ctypes.c_uint64)
+        sig("project_sparse", ["u", "u", "s", "s", "s", "s", "s"], ctypes.c_uint64)
+        sig("prune_sparse", ["u", "u"] + ["s"] * 7, ctypes.c_uint64)
+        sig("scatter", ["u", "u", "s", "s", "s"], ctypes.c_uint64)
         _lib = L
     return _lib
 
@@ -310,9 +315,149 @@ def solve_eaware(g: CSR, h: CSR, e: np.ndarray, modal: bool = False) -> Pruned:
     return Pruned(list(range(rounds)), sizes, result, work)
 
 
-def solve_mode(g: CSR, h: CSR, e: np.ndarray, mode: str) -> Pruned:
+# ---------------------------------------------------------------- sparse candidates (#3)
+
+def buf(k: int, dtype=np.uint32) -> np.ndarray:
+    """A zeroed buffer of k cells whose pointer is valid even when k = 0."""
+    return np.zeros(max(k, 1), dtype=dtype)[:k].copy() if k else np.zeros(1, dtype=dtype)[:0]
+
+
+@dataclass
+class Pairs:
+    """Candidates as a CSR list by G node: (a, b) for b in adj[off[a]:off[a+1]]."""
+
+    n1: int
+    n2: int
+    off: np.ndarray  # uint32, n1 + 1
+    adj: np.ndarray  # uint32, sorted within each row
+
+    @property
+    def count(self) -> int:
+        return int(self.off[-1])
+
+    @staticmethod
+    def of_dense(e: np.ndarray, n1: int, n2: int) -> "Pairs":
+        idx = np.flatnonzero(e)
+        assert idx.size < 2**32
+        off = np.zeros(n1 + 1, dtype=np.uint32)
+        off[1:] = np.cumsum(np.bincount(idx // n2, minlength=n1), dtype=np.uint64).astype(np.uint32)
+        return Pairs(n1, n2, off, (idx % n2).astype(np.uint32))
+
+    def dense(self) -> np.ndarray:
+        out = np.zeros(self.n1 * self.n2, dtype=np.bool_)
+        rows = np.repeat(np.arange(self.n1, dtype=np.int64), np.diff(self.off.astype(np.int64)))
+        out[rows * self.n2 + self.adj.astype(np.int64)] = True
+        return out
+
+
+def transpose_pairs(p: Pairs, work: Work, phase: str) -> tuple[np.ndarray, np.ndarray]:
+    """Column lists (H node to G nodes), by the graph transpose kernel on
+    max(n1, n2) nodes."""
+    big = max(p.n1, p.n2)
+    off = np.concatenate([p.off, np.full(big - p.n1, p.off[-1], dtype=np.uint32)])
+    t = transpose(CSR(big, off, p.adj), work, phase)
+    return t.off[: p.n2 + 1].copy(), t.adj
+
+
+def filter_into(p: Pairs, run) -> tuple[Pairs, int]:
+    noff = np.zeros(p.n1 + 1, dtype=np.uint32)
+    nadj = buf(p.count)
+    w = run(noff, nadj)
+    return Pairs(p.n1, p.n2, noff, nadj[: int(noff[-1])].copy()), int(w)
+
+
+def components_sparse(p: Pairs, work: Work) -> tuple[np.ndarray, int]:
+    coff, cadj = transpose_pairs(p, work, "ecolour")
+    total = p.n1 + p.n2
+    col = np.zeros(total, dtype=np.uint32)
+    queue = np.zeros(total, dtype=np.uint64)
+    seen = np.zeros(total, dtype=np.bool_)
+    stats = np.zeros(1, dtype=np.uint64)
+    k = lib().components_sparse(U32(p.n1), U32(p.n2), *sl(p.off), *sl(p.adj), *sl(coff), *sl(cadj),
+                                *sl(col), *sl(queue), *sl(seen), *sl(stats))
+    work.add("ecolour", int(stats[0]))
+    return col, int(k)
+
+
+def modal_level_sparse(g: CSR, h: CSR, cur: Pairs, bg: np.ndarray, bh: np.ndarray, work: Work) -> Pairs:
+    m1, m2 = block_modal(g, bg, work), block_modal(h, bh, work)
+    absrel = np.zeros(m1.n * m2.n, dtype=np.bool_)
+    work.add("project", lib().project_sparse(U32(g.n), U32(m2.n), *sl(cur.off), *sl(cur.adj), *sl(bg), *sl(bh), *sl(absrel)))
+    solve_modal(m1, m2, absrel, work, "abstract")
+    nxt, w = filter_into(cur, lambda noff, nadj: lib().prune_sparse(
+        U32(g.n), U32(m2.n), *sl(cur.off), *sl(cur.adj), *sl(bg), *sl(bh), *sl(absrel), *sl(noff), *sl(nadj)))
+    work.add("project", w)
+    return nxt
+
+
+def concrete_from_pairs(g: CSR, h: CSR, p: Pairs, work: Work) -> np.ndarray:
+    alive = np.zeros(g.n * h.n, dtype=np.bool_)
+    work.add("concrete", lib().scatter(U32(g.n), U32(h.n), *sl(p.off), *sl(p.adj), *sl(alive)))
+    return solve_modal(Modal.concrete(g, work, "concrete"), Modal.concrete(h, work, "concrete"), alive, work, "concrete")
+
+
+def solve_pruned_sparse(g: CSR, h: CSR, ep: Pairs, mode: str = "geometric") -> Pruned:
+    work = Work()
+    hg, hh = refinement_history(g, work), refinement_history(h, work)
+    levels = choose_levels(max(len(hg), len(hh)), mode)
+    cur = ep
+    sizes = []
+    for j in levels:
+        bg, bh = hg[min(j, len(hg) - 1)], hh[min(j, len(hh) - 1)]
+        cur = modal_level_sparse(g, h, cur, bg, bh, work)
+        sizes.append(cur.count)
+    return Pruned(levels, sizes, concrete_from_pairs(g, h, cur, work), work)
+
+
+def solve_eaware_sparse(g: CSR, h: CSR, ep: Pairs, modal: bool = False) -> Pruned:
+    """`solve_eaware` on a sparse candidate list."""
+    work = Work()
+    sg = sum_csr(g, h)
+    cur = ep
+    prev = cur.count
+    sizes: list[int] = []
+    blk = None
+    while True:
+        col, k = components_sparse(cur, work)
+        hist = refinement_history(sg, work, col, k)
+        blk = hist[-1]
+        if len(hist) == 1:
+            sizes.append(prev)
+            break
+        cur, w = filter_into(cur, lambda noff, nadj: lib().cut_sparse(
+            U32(g.n), *sl(cur.off), *sl(cur.adj), *sl(blk), *sl(noff), *sl(nadj)))
+        work.add("project", w)
+        sizes.append(cur.count)
+        if cur.count == prev:
+            break
+        prev = cur.count
+    rounds = len(sizes)
+    if modal and blk is not None:
+        bg, bh = dense_ids(blk[: g.n]), dense_ids(blk[g.n:])
+        work.add("project", g.n + h.n)
+        cur = modal_level_sparse(g, h, cur, bg, bh, work)
+        sizes.append(cur.count)
+    return Pruned(list(range(rounds)), sizes, concrete_from_pairs(g, h, cur, work), work)
+
+
+SPARSE_MODES = ["all", "geometric", "last", "eaware", "eaware_modal"]
+MODES = SPARSE_MODES + [m + "_dense" for m in SPARSE_MODES]
+
+
+def solve_mode(g: CSR, h: CSR, e: np.ndarray, mode: str, ep: Pairs | None = None) -> Pruned:
+    """Modes ending in ``_dense`` sweep the dense n1*n2 relation (the version
+    before issue #3); the others work on the sparse candidate list ``ep``."""
+    if mode.endswith("_dense"):
+        base = mode[: -len("_dense")]
+        if base == "eaware":
+            return solve_eaware(g, h, e)
+        if base == "eaware_modal":
+            return solve_eaware(g, h, e, modal=True)
+        return solve_pruned(g, h, e, base)
+    if ep is None:
+        ep = Pairs.of_dense(e, g.n, h.n)
     if mode == "eaware":
-        return solve_eaware(g, h, e)
+        return solve_eaware_sparse(g, h, ep)
     if mode == "eaware_modal":
-        return solve_eaware(g, h, e, modal=True)
-    return solve_pruned(g, h, e, mode)
+        return solve_eaware_sparse(g, h, ep, modal=True)
+    return solve_pruned_sparse(g, h, ep, mode)
