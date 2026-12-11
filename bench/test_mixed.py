@@ -1,0 +1,122 @@
+"""Check of rooted isomorphism with mixed operands (#42, MetaGraph/Mixed.lean).
+
+Labels 0 and 1 are commutative operations (operands as a multiset); 2 and 3
+are ordered. On small random rooted graphs, `ir.mixed_iso` (invariant keys,
+the Pia kernel `canon_operands`, then the certified traversal `port_iso`)
+must agree with brute force whenever it does not report a tie. Ties are
+counted. Then timing on a large DAG.
+"""
+
+import itertools
+import time
+
+import numpy as np
+
+import ir
+from pia_bisim import CSR
+from test_ports import random_rooted
+
+COMM = {0, 1}
+
+
+def brute(s1, l1, s2, l2):
+    n = len(s1)
+    if len(s2) != n:
+        return False
+    for rest in itertools.permutations(range(1, n)):
+        p = (0,) + rest
+        ok = True
+        for x in range(n):
+            mapped = [p[y] for y in s1[x]]
+            if l1[x] != l2[p[x]]:
+                ok = False
+            elif int(l1[x]) in COMM:
+                ok = sorted(mapped) == sorted(s2[p[x]])
+            else:
+                ok = mapped == s2[p[x]]
+            if not ok:
+                break
+        if ok:
+            return True
+    return False
+
+
+def copy(rng, succ, lab):
+    """An isomorphic copy: relabel nodes (root kept) and shuffle commutative operands."""
+    n = len(succ)
+    perm = np.concatenate([[0], 1 + rng.permutation(n - 1)]).astype(np.int64)
+    inv = np.argsort(perm)
+    s2 = [[int(perm[y]) for y in succ[inv[x]]] for x in range(n)]
+    l2 = lab[inv]
+    for x in range(n):
+        if int(l2[x]) in COMM:
+            rng.shuffle(s2[x])
+    return s2, l2
+
+
+def perturb(rng, succ, lab):
+    succ = [list(s) for s in succ]
+    lab = lab.copy()
+    xs = [x for x in range(len(succ)) if len(succ[x]) >= 2 and int(lab[x]) not in COMM]
+    kind = int(rng.integers(0, 3))
+    if kind == 0 and xs:                    # swap operands of an ordered node
+        x = xs[int(rng.integers(0, len(xs)))]
+        succ[x][0], succ[x][1] = succ[x][1], succ[x][0]
+    elif kind == 1:                         # flip a node between commutative and ordered
+        x = int(rng.integers(0, len(lab)))
+        lab[x] = (lab[x] + 2) % 4
+    else:                                   # redirect one operand
+        ys = [x for x in range(len(succ)) if succ[x]]
+        if ys:
+            x = ys[int(rng.integers(0, len(ys)))]
+            succ[x][int(rng.integers(0, len(succ[x])))] = int(rng.integers(0, len(succ)))
+    return succ, lab
+
+
+def main():
+    rng = np.random.default_rng(42)
+    stats = {"iso": 0, "not": 0, "tie": 0}
+    for t in range(2000):
+        n = int(rng.integers(1, 8))
+        s1 = random_rooted(rng, n, acyclic=bool(t % 2))
+        l1 = rng.integers(0, 4, n).astype(np.uint64)
+        s2, l2 = copy(rng, s1, l1)
+        if t % 3:
+            s2, l2 = perturb(rng, s2, l2)
+        verdict, f = ir.mixed_iso(CSR.of_lists(s1), l1, 0, CSR.of_lists(s2), l2, 0, COMM)
+        stats[verdict] += 1
+        if verdict != "tie":
+            assert (verdict == "iso") == brute(s1, l1, s2, l2), (t, verdict)
+    print(f"ok: 2000 rooted mixed pairs; decided ones agree with brute force: {stats}")
+
+    n = 1_000_000
+    succ = random_rooted(rng, n, acyclic=True)
+    lab = rng.integers(0, 4, n).astype(np.uint64)
+    g0 = CSR.of_lists(succ)
+    verdict, _ = ir.mixed_iso(g0, lab, 0, CSR.of_lists(copy(rng, succ, lab)[0]),
+                              copy(rng, succ, lab)[1], 0, COMM)
+    print(f"raw random DAG, n={n}: {verdict} (many distinct but identical leaves)")
+    # value numbering first (#37): no two distinct nodes are counting bisimilar
+    q, ql, qr = ir.gvn_normal_form(g0, lab, 0)
+    qs = [q.adj[q.off[x]:q.off[x + 1]].tolist() for x in range(q.n)]
+    # put the root first, as `copy` keeps node 0 in place
+    sw = np.arange(q.n)
+    sw[[0, qr]] = sw[[qr, 0]]
+    qs = [[int(sw[y]) for y in qs[sw[x]]] for x in range(q.n)]
+    ql = ql[sw]
+    reach = ir.port_iso(CSR.of_lists(qs), ql, 0, CSR.of_lists(qs), ql, 0) is not None
+    s2, l2 = copy(rng, qs, ql)
+    g1, g2 = CSR.of_lists(qs), CSR.of_lists(s2)
+    t0 = time.perf_counter()
+    verdict, f = ir.mixed_iso(g1, ql, 0, g2, l2, 0, COMM)
+    t1 = time.perf_counter()
+    s3, l3 = perturb(rng, s2, l2)
+    v3, _ = ir.mixed_iso(g1, ql, 0, CSR.of_lists(s3), l3, 0, COMM)
+    print(f"GVN normal form, n={q.n} m={g1.adj.size} (all reachable: {reach}): "
+          f"{verdict} in {1000 * (t1 - t0):.0f} ms (keys, canonical form, traversal "
+          f"and certificate); perturbed copy: {v3}")
+    print("OK")
+
+
+if __name__ == "__main__":
+    main()

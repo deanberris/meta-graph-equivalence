@@ -1,5 +1,6 @@
 import MetaGraph.Ports
 import MetaGraph.Counting
+import MetaGraph.Extensional
 
 /-!
 # Mixed operands: commutative and ordered instructions (issue #42)
@@ -25,6 +26,9 @@ isomorphism exists between the canonical forms, where port `p` is the
 `p`-th operand after sorting. By `portIso_iff` that is one parallel traversal.
 Soundness (`MixedIso.ofCanon`) needs neither condition. The traversal never
 accepts a wrong pair.
+
+`noTies_of_extensional`: on extensional graphs (value numbering at a
+fixpoint, #37), keys that are exactly counting bisimilarity have no ties.
 
 Where distinct operands of a commutative node tie, the matching between them
 is not forced, and a search (individualisation) may be needed. This is the
@@ -90,6 +94,18 @@ structure IsCanon (G : MixedGraph V) (κ : V → L) (comm : L → Prop) (key : V
   perm : ∀ a, comm (κ a) → (canon a).Perm (G.ops a)
   sorted : ∀ a, comm (κ a) → (canon a).Pairwise fun x y => key x ≤ key y
   ord : ∀ a, ¬ comm (κ a) → canon a = G.ops a
+
+omit [LinearOrder C] in
+/-- **Extensional graphs have no ties** when equal keys mean counting
+bisimilar, as for the one-pass colouring of #38 without hash collisions
+(`countSig_le_countingBisimilar`). In compiler terms, after value numbering
+to a fixpoint (#37), sorting commutative operands by value number is always
+forced. -/
+theorem noTies_of_extensional {key : W → C}
+    (hext : Extensional H.toDigraph κ₂)
+    (hkey : ∀ x y, key x = key y → CountingBisimilar H.toDigraph H.toDigraph (labelRel κ₂ κ₂) x y) :
+    NoTies H κ₂ comm key :=
+  fun _ _ x _ y _ hxy => hext x y (hkey x y hxy).bisimilar
 
 /-- The port graph of a canonical form: port `p` is the `p`-th operand. -/
 def listPortGraph (canon : V → List V) : PortGraph V ℕ where

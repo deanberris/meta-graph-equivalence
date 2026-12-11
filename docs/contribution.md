@@ -123,7 +123,7 @@ of this example is not done yet.
 ### 3. Verified kernels, each tied to a theorem (proved and measured)
 
 The kernels in `bench/pia/Bisim.pia` are proved by `piac --verify` to be
-memory safe and free of overflow on every input. There are 931 goals, none
+memory safe and free of overflow on every input. There are 990 goals, none
 failed. They cover refinement to the fixpoint, the hanging check, the
 layered check (`layered_side`) and the result checker (`check_equitable`). Each Python procedure in `bench/ir.py`
 names the Lean theorem it implements:
@@ -226,8 +226,26 @@ bound:
 
 Still open:
 
-- #42: mixed operands. Commutative instructions take a multiset, the
-  others a tuple.
+- **Mixed operands** (#42, `MetaGraph/Mixed.lean`):
+  - Compilers sort the operands of commutative instructions by value
+    number. `mixedIso_iff_canon` proves this exact. Sorting by any key that
+    isomorphisms preserve reduces mixed isomorphism to the ordered case of
+    #39, provided no two distinct operands of a commutative node tie.
+    Soundness needs no condition (`MixedIso.ofCanon`).
+  - Keys are invariant when they agree on counting bisimilar nodes
+    (`key_invariant_of_countingBisimilar`), as the one-pass colouring of #38
+    does. After value numbering there are no ties
+    (`noTies_of_extensional`).
+  - The Pia kernel `canon_operands` sorts within a proved `n + 67m`
+    iterations and reports ties.
+  - On 2000 small pairs, every decided one agrees with brute force, and 70
+    tie. A value-numbered DAG with 8·10⁵ nodes is decided in 0.57 s,
+    including keys, canonical form, traversal and certificate.
+
+Still open:
+
+- #45: ties. One fix is order-aware keys. Genuine symmetry may need
+  individualisation.
 - #33: a proof that the Pia kernels compute their signatures as the Lean
   statements assume.
 
