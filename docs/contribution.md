@@ -123,7 +123,7 @@ of this example is not done yet.
 ### 3. Verified kernels, each tied to a theorem (proved and measured)
 
 The kernels in `bench/pia/Bisim.pia` are proved by `piac --verify` to be
-memory safe and free of overflow on every input. There are 722 goals, none
+memory safe and free of overflow on every input. There are 882 goals, none
 failed. They cover refinement to the fixpoint, the hanging check, the
 layered check (`layered_side`) and the result checker (`check_equitable`). Each Python procedure in `bench/ir.py`
 names the Lean theorem it implements:
@@ -201,9 +201,26 @@ bound:
   - On a random DAG with 10⁶ nodes and 3.2·10⁶ edges it takes 55 ms, against
     214 ms for the fixpoint, with the same partition (`bench/test_rank.py`).
 
+- **Ordered operands** (#39, `MetaGraph/Ports.lean`):
+  - Instruction operands are positional. With each edge labelled by its
+    operand position, a rooted graph is deterministic. Isomorphism needs
+    neither search nor CSE: it is one parallel traversal from the roots.
+  - The pairs reached must agree on labels and present ports
+    (`portBisimilar_iff`) and form a bijection (`portIso_iff`). At most one
+    isomorphism fixes the root (`portIso_unique`). The bijection check is
+    what separates a shared subexpression from a duplicated one.
+  - The Pia kernel `port_iso` does the traversal within a proved `3n + m`
+    iterations. Its answer is certified by `check_port_iso`
+    (`portIso_of_cert`).
+  - On 1500 small pairs it agrees with brute force. 18 of those pairs are
+    bisimilar but not isomorphic.
+  - On a DAG with 10⁶ nodes and 2.7·10⁶ edges it takes 173 ms, or 252 ms
+    with the certificate.
+
 Still open:
 
-- #39: ordered operands, where a rooted graph is deterministic.
+- #42: mixed operands. Commutative instructions take a multiset, the
+  others a tuple.
 - #33: a proof that the Pia kernels compute their signatures as the Lean
   statements assume.
 
