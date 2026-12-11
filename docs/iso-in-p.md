@@ -209,12 +209,12 @@ every fixed `IR_k`.
 **The limit for undirected graphs.** In a symmetric digraph, every node of
 degree ≥ 2 has at least two parents. So for undirected graphs the class
 only absorbs twin *leaves* hanging from an `IR_k` core, not deeper pendant
-trees. Orienting edges away from the pinned core should remove this limit
-(#22).
+trees. The layered class below removes this limit (#22).
 
 **Measurements** (`bench/ir_run.py --methods ir,hanging`, `kmax = 4`, 5
-graphs per size, each with an isomorphic and a perturbed partner; data in
-`bench/results/ir_results.csv`). Each cell gives the tuple length `k` found by
+graphs per size, each with an isomorphic and a perturbed partner). This is
+the first run, from #20. `bench/results/ir_results.csv` now holds the rerun
+in the layered section below, which adds the `layered` method. Each cell gives the tuple length `k` found by
 greedy search, or "—" if none was found within `kmax`. All 614 decided pairs
 agree with the reference: permuted copies are isomorphic by construction,
 and perturbed pairs are checked by closed-walk and BFS-distance invariants,
@@ -261,6 +261,127 @@ Reading the results:
 - Undirected trees show the limit stated above (#22).
 - CFI stays outside both classes, as `card_aut_le` predicts for `IR_k`.
   Hanging trees do not help there, because every CFI node has many parents.
+
+## Proved here: undirected pendant trees, by layers (#22)
+
+`MetaGraph/Layered.lean` lifts the hanging class to undirected graphs. It
+does not orient edges by hand. It measures each node's **layer**: its
+distance from the pinned nodes. A unique parent is then required only in
+the layer below.
+
+**Generic assembly** (`iso_of_layeredAssemblable`). This holds for any `E`
+and any counting bisimulation `R`. Let `dG` and `dH` be layerings that `R`
+respects. Suppose that on both sides:
+- layer 0 is matched bi-uniquely;
+- every node outside layer 0 has exactly one parent in the layer below;
+- every node is reached from layer 0 by steps that each go down one layer;
+- every edge goes down one layer, or into layer 0, or back up to a node one
+  layer above (`a → c` with `c → a` and `d a = d c + 1`).
+
+Then `G ≅ H`. The map is built from layer 0 downwards, by induction on the
+layer, along the local successor bijections that `R` provides. The "back
+up" edges are what undirected graphs add: the matching of each child's
+successors contains its parent, and parents in the layer above are already
+determined.
+
+**The class** (`LayeredAfter G κ as`). Individualise `as`. Each node's layer
+is its distance (`dist`) from the pinned nodes. `G` is in the class if the
+four conditions hold for `G` alone, with layer 0 being exactly the pinned
+nodes.
+
+**The theorem** (`iso_iff_exists_layered`). If `G` is layered after `as`,
+then for every `H`:
+
+    G ≅ H  ⟺  ∃ bs ∈ W^|as|,  CB of (labels, layers) with as individualised
+              against bs satisfies the conditions.
+
+`H`'s layers are computed from `H` and `bs` alone, by the same definition.
+Completeness needs layers to be isomorphism-invariant. `pinned_map` and
+`dist_map` prove this by transporting counting bisimilarity, walks and
+individualisation along an isomorphism. Each candidate costs:
+- two refinements, one per side, to find the pinned nodes;
+- one breadth-first search per side;
+- one refinement of `G ⊎ H` with layers added to the labels;
+- a linear check.
+
+**The inclusions:**
+- *Proved*: `DiscreteAfter.layeredAfter`, so `IR_k` is in the class with
+  the same tuple.
+- *Tested, not proved*: undirected trees, and undirected pendant trees
+  hanging from an `IR_k` core. The argument for trees rests on a cited
+  fact: on (vertex-coloured) trees, colour refinement's cells are the
+  automorphism orbits. This is standard (it goes back to the tree case of
+  Immerman and Lander, 1990), and it is not formalised here.
+  - So the pinned nodes are the fixed points of the automorphism group.
+    In a tree these form a connected subtree, since the path between two
+    fixed nodes is fixed.
+  - Breadth-first layers from a connected subtree of a tree give every
+    other node exactly one parent, and every edge goes down a layer or
+    back to the parent.
+  - The centre is always fixed, unless there are two centres swapped by an
+    automorphism; individualising one of them fixes the other. So `k ≤ 1`.
+  - A Lean proof would extend `IsOutTree.hangingAfter`. It is not done.
+
+**What is proved, cited and tested.**
+- *Proved in Lean*: `iso_of_layeredAssemblable`, `iso_iff_exists_layered`,
+  `layeredAssemblable_of_iso`, `pinned_map`, `dist_map` and
+  `DiscreteAfter.layeredAfter`. Their axioms are `propext`,
+  `Classical.choice` and `Quot.sound` (`pinned_map` needs only the first
+  and last of these).
+- *Cited*: as before, that stable refinement computes counting bisimilarity
+  (#18).
+- *Tested*: `bench/test_layered.py` checks `layered_witness` and
+  `decide_layered` in `bench/ir.py` against brute-force isomorphism. It
+  uses 1200 small labelled graphs from four families: random undirected
+  graphs, undirected trees, undirected cores with pendant trees, and
+  random digraphs. All agree, and random trees needed `k ≤ 1`. The test
+  also compares the verified Pia kernel `layered_side` with the Python
+  reference on random layer-0 masks.
+
+**Measurements**: see the table below, method `layered`.
+
+**The limit.** Pinning works by individualisation, so twin *components*
+each cost one more individualisation. On `gnp_pendant` (a sparse random
+core with isolated nodes and small isomorphic components) the greedy
+witness needs `k` to grow with `n`: it finds none within `kmax = 4` from
+n = 400, and needs k = 16–21 at n = 800. Deciding components separately
+and matching them as multisets would remove this limit (#28).
+
+**Measurements, with the layered method** (`bench/ir_run.py --methods
+ir,hanging,layered`, `kmax = 4`, n = 50 … 1600, 5 graphs per size, each with
+an isomorphic and a perturbed partner; 1800 runs, about a minute in all;
+data in `bench/results/ir_results.csv`). Seeds are now stable across runs:
+the old `hash()` seeds varied with Python's per-process string hashing.
+Each cell gives the `k` found on the isomorphic pairs, or "—" where none was
+found within `kmax`. All 1230 decided pairs agree with the reference. The
+last column is the median time per pair at n = 1600.
+
+| workload | `IR_k` | hanging | layered | time: hanging / layered |
+| --- | --- | --- | --- | --- |
+| `gnp_half`, `gnp_sparse` | k = 0 | k = 0 | k = 0 | 35 / 46 ms, 1.4 / 1.8 ms |
+| `regular3` | k = 1 (≤ 4 at n = 50) | the same | the same | 0.52 / 0.50 s |
+| `outtree`, `regular3_twins`, `regular3_trees` | — | k = 0 (once 1) | k = 0 (once 1) | ≈ 1 ms each |
+| `tree` (undirected random tree) | k ≤ 3 up to n = 100 (some), then — | k ≤ 4 up to n = 400 (some), then — | **k = 0 at every size** | 1.7 / 3.3 ms |
+| `regular3_pendant` (undirected pendant trees on a 3-regular core) | k ≤ 4 at n = 50 (3/5), then — | k ≤ 4 up to n = 800, then — | **k = 0 at every size** | 1.4 / 1.9 ms |
+| `gnp_pendant` (pendant trees on a sparse random core) | k = 2 at n = 50 (1/5), then — | k ≤ 4 up to n = 200 (some), then — | the same (#28) | 1.3 / 3.3 ms |
+| `cfi` | k = 2–3 up to n = 100, then — | the same | k = 3 up to n = 100, then — | under 3 ms (no tuple found) |
+
+Reading the results:
+- Undirected trees, the target of #22, need **k = 0** at every size.
+  Refinement already pins a connected core (the centre's orbit), as the
+  tree argument above predicts. The same holds for undirected pendant trees
+  on a 3-regular core.
+- Every family the hanging class decides, the layered class decides with
+  the same `k`.
+- `layered_witness` tries greedy search first, then falls back to the
+  `IR_k` witness, which `DiscreteAfter.layeredAfter` proves is a valid
+  tuple. So it finds a tuple whenever `IR_k` does, though not always as
+  short a one: on CFI at n = 50 the greedy succeeds with k = 3, where
+  `IR_k` needs only 2.
+- Cost: the verified Pia kernel `layered_side` does the breadth-first
+  search and all three checks in one pass. With it, the layered method
+  costs 1–2.5× the hanging method, all in the millisecond range except on
+  3-regular graphs. Those are dominated by the candidate search (#25).
 
 ## Known, not formalised: the ladder above counting bisimulation
 

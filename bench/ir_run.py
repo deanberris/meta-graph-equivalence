@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import csv
 import random
+import zlib
 import sys
 import time
 from itertools import combinations
@@ -142,6 +143,16 @@ def workload(name: str, n: int, rng: random.Random) -> tuple[nx.Graph, nx.Graph,
         k = (n // 2) // 2 * 2
         g = hang(nx.random_regular_graph(3, k, seed=seed), n - k, rng, True)
         return g, permuted(g, rng), permuted(rehang(g, rng), rng)
+    elif name == "regular3_pendant":
+        # an undirected 3-regular core with undirected pendant trees (#22)
+        k = (n // 2) // 2 * 2
+        g = hang(nx.random_regular_graph(3, k, seed=seed), n - k, rng, False)
+        return g, permuted(g, rng), permuted(rehang(g, rng), rng)
+    elif name == "gnp_pendant":
+        # a sparse random core with undirected pendant trees
+        k = n // 2
+        g = hang(nx.gnp_random_graph(k, 3 / k, seed=seed), n - k, rng, False)
+        return g, permuted(g, rng), permuted(rehang(g, rng), rng)
     elif name == "cfi":
         nb = max(4, (n // 10) // 2 * 2)  # a 3-regular base with nb nodes gives 10*nb CFI nodes
         base = nx.random_regular_graph(3, nb, seed=seed)
@@ -197,6 +208,13 @@ def reference(g: nx.Graph, h: nx.Graph) -> bool:
     return nx.vf2pp_is_isomorphic(lab(g), lab(h), node_label="lab")
 
 
+METHODS = {
+    "ir": (ir.witness, ir.decide),
+    "hanging": (ir.hanging_witness, ir.decide_hanging),
+    "layered": (ir.layered_witness, ir.decide_layered),
+}
+
+
 def run_case(g: nx.Graph, h: nx.Graph, kmax: int, check: bool, truth: bool | None = None,
              method: str = "ir") -> dict:
     table: dict = {}
@@ -205,7 +223,7 @@ def run_case(g: nx.Graph, h: nx.Graph, kmax: int, check: bool, truth: bool | Non
     lg, lh = labels_of(g, og, table), labels_of(h, oh, table)
     c = ir.Count()
     t0 = time.perf_counter()
-    wit, dec = (ir.witness, ir.decide) if method == "ir" else (ir.hanging_witness, ir.decide_hanging)
+    wit, dec = METHODS[method]
     w = wit(G, lg, kmax, c)
     t1 = time.perf_counter()
     ans = dec(G, H, lg, lh, w, c) if w is not None else None
@@ -227,7 +245,7 @@ def main() -> None:
     ap.add_argument("--workloads", default="gnp_half,gnp_sparse,regular3,tree,cfi")
     ap.add_argument("--kmax", type=int, default=4)
     ap.add_argument("--trials", type=int, default=5)
-    ap.add_argument("--methods", default="ir", help="ir and/or hanging, comma separated")
+    ap.add_argument("--methods", default="ir", help="ir, hanging and/or layered, comma separated")
     ap.add_argument("--out", default="ir_results.csv")
     ap.add_argument("--check-max", type=int, default=800, help="largest n checked against networkx")
     args = ap.parse_args()
@@ -236,7 +254,7 @@ def main() -> None:
     for name in args.workloads.split(","):
         for n in [int(x) for x in args.sizes.split(",")]:
             for t in range(args.trials):
-                rng = random.Random(hash((name, n, t)) & 0xFFFFFFFF)
+                rng = random.Random(zlib.crc32(repr((name, n, t)).encode()))  # stable across runs
                 g, hi, hn = workload(name, n, rng)
                 for kind, h in (("iso", hi), ("perturbed", hn)):
                     # CFI pairs have known answers: a permuted copy is isomorphic,

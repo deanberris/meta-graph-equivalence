@@ -26,9 +26,10 @@ successor bijections that `R` provides.
 
 **The class** (`LayeredAfter G κ as`). After individualising `as`, take the
 layer of each node to be its distance (`dist`) from the pinned nodes. `G` is
-in the class if the four conditions hold for `G` alone. Undirected graphs with
-pendant trees hanging from an `IR_k` core satisfy them, and so do the
-undirected trees whose centre is individualised.
+in the class if the four conditions hold for `G` alone. The intended
+members are undirected graphs with pendant trees hanging from an `IR_k`
+core, and undirected trees whose centre is pinned. That they belong is
+tested in `bench/test_layered.py`, not proved here.
 
 **The decision theorem** (`iso_iff_exists_layered`). If `G` is layered after
 `as`, then `G ≅ H` iff some tuple `bs` of `H` makes the conditions hold for

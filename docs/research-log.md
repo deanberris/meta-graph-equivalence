@@ -112,4 +112,14 @@ and files it produced.
       down), `iso_iff_exists_layered` (the decision theorem, with `H`'s
       layers computed from `H` alone), `pinned_map`, `dist_map` (layers are
       isomorphism-invariant), and `DiscreteAfter.layeredAfter`.
-    → `MetaGraph/Layered.lean`.
+    - Implemented as `layered_witness` / `decide_layered` in `bench/ir.py`,
+      with a new verified Pia kernel, `layered_side`. Checked against brute
+      force on 1200 small graphs.
+    - Measured over 1800 runs, n = 50…1600, with 0 disagreements.
+      Undirected random trees and 3-regular cores with pendant trees need
+      **k = 0 at every size**, where `IR_4` fails from n ≈ 100 and the
+      hanging class from n ≈ 400–800. The cost is milliseconds.
+    - Limit: many small twin components (#28). Fixed along the way: the
+      benchmark seeds now come from a stable hash.
+    → `MetaGraph/Layered.lean`, `bench/ir.py`, `bench/pia/Bisim.pia`,
+    `docs/iso-in-p.md`.

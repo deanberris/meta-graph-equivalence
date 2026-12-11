@@ -69,6 +69,9 @@ interface C @abi(c) = sig
   let assemblable_side : (n : u32) -> (off : [u32]) -> (adj : [u32]) -> (matched : [bool])
     -> (indeg : inout mutable [u32]) -> (seen : inout mutable [u8])
     -> (queue : inout mutable [u32]) -> (stats : inout mutable [u64]) -> bool
+  let layered_side : (n : u32) -> (off : [u32]) -> (adj : [u32]) -> (zero : [u8])
+    -> (dist : inout mutable [u32]) -> (par : inout mutable [u32])
+    -> (queue : inout mutable [u32]) -> (stats : inout mutable [u64]) -> bool
 end
 
 (** The cell of pair `(a, b)` in a dense `n1 * n2` relation. *)
@@ -908,3 +911,94 @@ let assemblable_side (n : u32) (off : [u32]) (adj : [u32]) (matched : [bool])
     if x < len seen && seen.[x] = 0 then all <- false else ()
   done;
   ok && all
+
+(** One side of `LayeredAssemblable` (`MetaGraph/Layered.lean`). Layers are
+    breadth-first distances from the nodes with `zero.[x] <> 0`, written to
+    `dist` (`max u32` where unreachable). True iff every node is reachable,
+    every node outside layer 0 has one parent in the layer below, and every
+    edge `x -> y` goes down one layer, into layer 0, or back up to a node one
+    layer above that has the edge `y -> x`. `par` and `queue` need `n` slots. *)
+let layered_side (n : u32) (off : [u32]) (adj : [u32]) (zero : [u8])
+    (dist : inout mutable [u32]) (par : inout mutable [u32])
+    (queue : inout mutable [u32]) (stats : inout mutable [u64]) : bool
+= let w : mutable u64 = 0 in
+  let ok : mutable bool = true in
+  for i in 0 .. len dist do dist.[i] <- max u32 done;
+  for i in 0 .. len par do par.[i] <- 0 done;
+  let tail : mutable u64 = 0 in
+  for x in 0 .. n
+    invariant tail <= len queue
+  do
+    w <- w +| 1;
+    if x < len zero && zero.[x] <> 0 && x < len dist && tail < len queue then (
+      dist.[x] <- 0;
+      queue.[tail] <- x;
+      tail <- tail + 1)
+    else ()
+  done;
+  let head : mutable u64 = 0 in
+  while head < tail
+    invariant tail <= len queue
+    decreases len queue - head
+  do
+    let x = queue.[head] in
+    head <- head + 1;
+    if x < n && x + 1 < len off && x < len dist && dist.[x] < max u32 then (
+      let dx = dist.[x] in
+      let lo = off.[x] in
+      let hi = off.[x + 1] in
+      if hi <= len adj then
+        for k in lo .. hi
+          invariant tail <= len queue
+        do
+          w <- w +| 1;
+          let y = adj.[k] in
+          if y < len dist && dist.[y] = max u32 && tail < len queue then (
+            dist.[y] <- dx + 1;
+            queue.[tail] <- y;
+            tail <- tail + 1)
+          else ()
+        done
+      else ())
+    else ()
+  done;
+  for x in 0 .. n do
+    w <- w +| 1;
+    if x < len dist && dist.[x] = max u32 then ok <- false else ();
+    if x + 1 < len off && x < len dist && dist.[x] < max u32 then (
+      let dx = dist.[x] in
+      let lo = off.[x] in
+      let hi = off.[x + 1] in
+      if hi <= len adj then
+        for k in lo .. hi do
+          w <- w +| 1;
+          let y = adj.[k] in
+          if y < len dist then (
+            let dy = dist.[y] in
+            if dy < max u32 && dy = dx + 1 then (
+              if y < len par then par.[y] <- par.[y] +| 1 else ())
+            else if dy = 0 then ()
+            else if dy < max u32 && dx = dy + 1 then (
+              let back : mutable bool = false in
+              if y < n && y + 1 < len off then (
+                let lo2 = off.[y] in
+                let hi2 = off.[y + 1] in
+                if hi2 <= len adj then
+                  for j in lo2 .. hi2 do
+                    w <- w +| 1;
+                    if adj.[j] = x then back <- true else ()
+                  done
+                else ())
+              else ();
+              if back = false then ok <- false else ())
+            else ok <- false)
+          else ok <- false
+        done
+      else ())
+    else ()
+  done;
+  for x in 0 .. n do
+    if x < len par && par.[x] > 1 then ok <- false else ()
+  done;
+  if len stats > 0 then stats.[0] <- w else ();
+  ok
