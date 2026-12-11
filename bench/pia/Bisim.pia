@@ -72,6 +72,8 @@ interface C @abi(c) = sig
   let layered_side : (n : u32) -> (off : [u32]) -> (adj : [u32]) -> (zero : [u8])
     -> (dist : inout mutable [u32]) -> (par : inout mutable [u32])
     -> (queue : inout mutable [u32]) -> (stats : inout mutable [u64]) -> bool
+  let check_equitable : (off : [u32]) -> (adj : [u32]) -> (src : [u32]) -> (blk : [u32])
+    -> (init : [u64]) -> (pi : [u32]) -> (back : [u32]) -> bool
 end
 
 (** The cell of pair `(a, b)` in a dense `n1 * n2` relation. *)
@@ -1002,3 +1004,173 @@ let layered_side (n : u32) (off : [u32]) (adj : [u32]) (zero : [u8])
   done;
   if len stats > 0 then stats.[0] <- w else ();
   ok
+
+(* ---- Certificate check for an equitable colouring (issue #8) ---- *)
+
+(** The CSR shape: offsets rise from 0 to len adj, and targets are nodes. *)
+let shape_ok (off : [u32]) (adj : [u32]) (n : usize) : bool
+  ensures result ==> len off = n + 1 && off.[0] = 0 && off.[n] = len adj
+  ensures result ==> len off = n + 1 ==>
+    (forall (x in 0 .. n). off.[x] <= off.[x + 1] && off.[x + 1] <= len adj)
+  ensures result ==> (forall (k in 0 .. len adj). adj.[k] < n)
+=
+  if n >= max usize || len off <> n + 1 then false
+  else if off.[0] <> 0 || off.[n] <> len adj then false
+  else (
+    let x : mutable usize = 0 in
+    while x < n && off.[x] <= off.[x + 1] && off.[x + 1] <= len adj
+      invariant x <= n
+      invariant forall (y in 0 .. x). off.[y] <= off.[y + 1] && off.[y + 1] <= len adj
+      decreases n - x
+    do x <- x + 1 done;
+    let k : mutable usize = 0 in
+    while k < len adj && adj.[k] < n
+      invariant k <= len adj
+      invariant forall (j in 0 .. k). adj.[j] < n
+      decreases len adj - k
+    do k <- k + 1 done;
+    x = n && k = len adj)
+
+(** Edge j lies in the range of node s. *)
+let spec owns (off : [u32]) (n : usize) (s : u32) (j : usize) : bool =
+  s < n && n < len off && off.[s] <= j && j < off.[s + 1]
+
+let owns_at (off : [u32]) (n : usize) (s : u32) (j : usize) : bool
+  ensures result = owns off n s j
+= s < n && n < len off && off.[s] <= j && j < off.[s + 1]
+
+(** Each edge's owner: edge k lies in the range of node src.[k]. *)
+let src_ok (off : [u32]) (src : [u32]) (n : usize) : bool
+  requires len off = n + 1
+  ensures result ==> len src = off.[n]
+  ensures result ==> (forall (k in 0 .. len src). owns off n src.[k] k)
+=
+  if len src <> off.[n] then false
+  else (
+    let k : mutable usize = 0 in
+    while k < len src && owns_at off n src.[k] k
+      invariant k <= len src
+      invariant forall (j in 0 .. k). owns off n src.[j] j
+      decreases len src - k
+    do k <- k + 1 done;
+    k = len src)
+
+(** Within a node's range, targets strictly increase (so they are distinct). *)
+let spec sorted_at (off : [u32]) (adj : [u32]) (src : [u32]) (k : usize) : bool =
+  k < len src && k < len adj && 0 < len off && src.[k] < len off - 1 &&
+  ((0 < off.[src.[k] + 1] && k < off.[src.[k] + 1] - 1) ==> k < len adj - 1 && adj.[k] < adj.[k + 1])
+
+let sorted_at_c (off : [u32]) (adj : [u32]) (src : [u32]) (k : usize) : bool
+  ensures result = sorted_at off adj src k
+= k < len src && k < len adj && 0 < len off && src.[k] < len off - 1 &&
+  (if 0 < off.[src.[k] + 1] && k < off.[src.[k] + 1] - 1 then k < len adj - 1 && adj.[k] < adj.[k + 1] else true)
+
+let sorted_ok (off : [u32]) (adj : [u32]) (src : [u32]) : bool
+  ensures result ==> (forall (k in 0 .. len adj). sorted_at off adj src k)
+=
+  let k : mutable usize = 0 in
+  while k < len adj && sorted_at_c off adj src k
+    invariant k <= len adj
+    invariant forall (j in 0 .. k). sorted_at off adj src j
+    decreases len adj - k
+  do k <- k + 1 done;
+  k = len adj
+
+let spec wide (v : u32) : u64 = v
+
+(** Node x has the label and the degree of its block's representative. *)
+let spec blk_at (off : [u32]) (blk : [u32]) (init : [u64]) (x : usize) : bool =
+  x < len blk && x < len init && x + 1 < len off &&
+  blk.[x] < len blk && blk.[x] < len init && blk.[x] < len off - 1 &&
+  init.[x] = init.[blk.[x]] &&
+  wide off.[x + 1] + wide off.[blk.[x]] = wide off.[blk.[x] + 1] + wide off.[x]
+
+let blk_at_c (off : [u32]) (blk : [u32]) (init : [u64]) (x : usize) : bool
+  ensures result = blk_at off blk init x
+=
+  if x < len blk && x < len init && x + 1 < len off &&
+     blk.[x] < len blk && blk.[x] < len init && blk.[x] < len off - 1 then (
+    let a : u64 = off.[x + 1] in
+    let b : u64 = off.[blk.[x]] in
+    let c : u64 = off.[blk.[x] + 1] in
+    let d : u64 = off.[x] in
+    init.[x] = init.[blk.[x]] && a + b = c + d)
+  else false
+
+let blk_ok (off : [u32]) (blk : [u32]) (init : [u64]) : bool
+  ensures result ==> (forall (x in 0 .. len blk). blk_at off blk init x)
+=
+  let x : mutable usize = 0 in
+  while x < len blk && blk_at_c off blk init x
+    invariant x <= len blk
+    invariant forall (y in 0 .. x). blk_at off blk init y
+    decreases len blk - x
+  do x <- x + 1 done;
+  x = len blk
+
+(** Edge k of x maps to an edge of r = blk x with a target in the same block,
+    and back.[k] is the edge of x that maps to position k - off x of r. *)
+let spec pi_at (off : [u32]) (adj : [u32]) (src : [u32]) (blk : [u32])
+    (pi : [u32]) (back : [u32]) (k : usize) : bool =
+  k < len src && k < len pi && k < len back && k < len adj &&
+  src.[k] < len blk && 0 < len off && src.[k] < len off - 1 &&
+  blk.[src.[k]] < len off - 1 &&
+  off.[blk.[src.[k]]] <= pi.[k] && pi.[k] < off.[blk.[src.[k]] + 1] &&
+  pi.[k] < len adj && adj.[pi.[k]] < len blk && adj.[k] < len blk &&
+  blk.[adj.[pi.[k]]] = blk.[adj.[k]] &&
+  off.[src.[k]] <= back.[k] && back.[k] < off.[src.[k] + 1] && back.[k] < len pi &&
+  off.[src.[k]] <= k && off.[blk.[src.[k]]] <= pi.[back.[k]] &&
+  pi.[back.[k]] - off.[blk.[src.[k]]] = k - off.[src.[k]]
+
+let pi_at_c (off : [u32]) (adj : [u32]) (src : [u32]) (blk : [u32])
+    (pi : [u32]) (back : [u32]) (k : usize) : bool
+  ensures result = pi_at off adj src blk pi back k
+=
+  if k < len src && k < len pi && k < len back && k < len adj &&
+     src.[k] < len blk && 0 < len off && src.[k] < len off - 1 && blk.[src.[k]] < len off - 1 then (
+    let x = src.[k] in
+    let r = blk.[x] in
+    let p = pi.[k] in
+    let b = back.[k] in
+    if off.[r] <= p && p < off.[r + 1] && p < len adj && adj.[p] < len blk &&
+       adj.[k] < len blk && off.[x] <= b && b < off.[x + 1] && b < len pi then (
+      blk.[adj.[p]] = blk.[adj.[k]] && off.[x] <= k && off.[r] <= pi.[b] &&
+        pi.[b] - off.[r] = k - off.[x])
+    else false)
+  else false
+
+let pi_ok (off : [u32]) (adj : [u32]) (src : [u32]) (blk : [u32])
+    (pi : [u32]) (back : [u32]) : bool
+  ensures result ==> (forall (k in 0 .. len adj). pi_at off adj src blk pi back k)
+=
+  let k : mutable usize = 0 in
+  while k < len adj && pi_at_c off adj src blk pi back k
+    invariant k <= len adj
+    invariant forall (j in 0 .. k). pi_at off adj src blk pi back j
+    decreases len adj - k
+  do k <- k + 1 done;
+  k = len adj
+
+(** The certificate check for a colouring `blk` of the graph (off, adj) with
+    labels `init`: it accepts only when every node has its representative's
+    label and degree, and `pi` is a matching from each node's edges onto its
+    representative's edges that keeps the block of the target (with `back` its
+    inverse). Then "same block" is a counting bisimulation
+    (MetaGraph/KernelSpec.lean). The certificate is untrusted. *)
+let check_equitable (off : [u32]) (adj : [u32]) (src : [u32]) (blk : [u32])
+    (init : [u64]) (pi : [u32]) (back : [u32]) : bool
+  ensures result ==> len off = len blk + 1 && off.[0] = 0 && off.[len blk] = len adj
+  ensures result ==> len off = len blk + 1 ==>
+    (forall (x in 0 .. len blk). off.[x] <= off.[x + 1] && off.[x + 1] <= len adj)
+  ensures result ==> (forall (k in 0 .. len adj). adj.[k] < len blk)
+  ensures result ==> len src = len adj
+  ensures result ==> (forall (k in 0 .. len adj). owns off (len blk) src.[k] k)
+  ensures result ==> (forall (k in 0 .. len adj). sorted_at off adj src k)
+  ensures result ==> (forall (x in 0 .. len blk). blk_at off blk init x)
+  ensures result ==> (forall (k in 0 .. len adj). pi_at off adj src blk pi back k)
+=
+  if shape_ok off adj (len blk) then (
+    if src_ok off src (len blk) then
+      sorted_ok off adj src && blk_ok off blk init && pi_ok off adj src blk pi back
+    else false)
+  else false
