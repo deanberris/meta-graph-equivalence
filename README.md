@@ -1,2 +1,29 @@
 # meta-graph-equivalence
-Repo for exploration of the relation between bisimulation and isomorphism equivalence using a meta-graph.
+
+Repo for exploration of the relation between bisimulation and isomorphism
+equivalence using a meta-graph, formalised in Lean 4 with Mathlib.
+
+## The idea
+
+Given digraphs `G : Digraph V`, `H : Digraph W` and an *equivalence function*
+`E : V → W → Prop`, the **meta-graph** has nodes `V × W` and an edge
+`(a,b) ⟶ (a',b')` iff `E a b ∧ G.Adj a a' ∧ H.Adj b b'`.
+
+## Results (all machine-checked)
+
+| File | Statement |
+|---|---|
+| `MetaGraph/Basic.lean` | `metaGraph`, `IsBisim`, `Iso` (`E`-respecting), `labelRel`; `isBisim_iff_isMetaClosed`: bisimulations under `E` are exactly the closed sets of meta-nodes; `isBisim_bisimilar`: bisimilarity is the greatest bisimulation |
+| `MetaGraph/IsoBisim.lean` | **`iso_iff_bisim_bijective`**: `Nonempty (Iso G H E) ↔ ∃ e : V ≃ W, IsBisim G H E (fun a b => e a = b)`, for **every** `E`; relational form `iso_iff_bisim_bijectiveRel` |
+| `MetaGraph/Counterexample.lean` | self-loop vs 2-cycle: bisimilar under label equality, not isomorphic; **`bijection_cannot_be_dropped`**: two self-loops vs 2-cycle on the *same* node set, everything bisimilar, still not isomorphic |
+| `docs/cost-comparison.md` | meta-graph vs partition refinement (bisimulation) and association graph (isomorphism) |
+
+Takeaway: with `E` held fixed, isomorphism is exactly bisimulation whose
+matching is a bijection. The choice of `E` does not separate the two notions.
+
+## Building
+
+```sh
+lake exe cache get   # download prebuilt Mathlib
+lake build
+```
