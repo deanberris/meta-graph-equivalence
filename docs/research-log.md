@@ -56,3 +56,12 @@ and files it produced.
     dense, which is now #16.
     → `bench/pia/Bisim.pia` (`*_sparse`, `scatter`), `bench/pia_bisim.py`
     (`Pairs`), `docs/benchmark.md`.
+13. **Keep going until we either beat the known lower bounds or have a
+    plausible bounded algorithm for isomorphism on a class of graphs in P.**
+    - The lower-bound goal is out of reach. The best known hardness is DET
+      (Torán 2004), and nothing here moves it.
+    - The class goal comes first. `MetaGraph/IRDepth.lean` defines
+      `DiscreteAfter` (counting refinement against itself separates every
+      node once the tuple `as` is individualised). `iso_iff_exists_tuple`
+      proves that isomorphism with any `H` is then decided by `n^|as|`
+      counting-refinement fixpoints.
