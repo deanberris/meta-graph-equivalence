@@ -12,10 +12,14 @@ refinement); Python only sequences the steps.
   candidates that are counting bisimilar at each stage, which
   `iso_iff_exists_individualise` justifies.
 
-Both use the standard fact that counting bisimilarity inside equal labels is
-"same colour in the stable counting refinement of the disjoint union". This
-is the counting analogue of `bisimilar_iff_sum`; it is cited, not yet
-formalised here.
+Both compute counting bisimilarity as "same colour in the stable counting
+refinement of the disjoint union". Two Lean theorems justify the encoding:
+- `countingBisimilar_iff_sum` reduces the pair problem to one labelled graph;
+- `individualise_labelRel` shows that individualising is a relabelling, and
+  `colouring` implements exactly that relabelling.
+That the stable refinement computes counting bisimilarity of one labelled
+graph is the standard correctness of colour refinement; it is cited, not
+formalised.
 """
 
 from __future__ import annotations
@@ -61,18 +65,19 @@ def stable(g: CSR, init: np.ndarray, count: Count) -> tuple[np.ndarray, int]:
 
 
 def colouring(labels: np.ndarray, tuple_nodes: list[int], offset: int) -> np.ndarray:
-    """Labels, with the i-th individualised node given the fresh colour
-    offset + i."""
-    c = labels.astype(np.uint64).copy()
+    """The labelling of `individualise_labelRel`: each node's colour is its
+    label paired with the position at which it was individualised (0 if it
+    was not). The pair is encoded as label * offset + position."""
+    c = labels.astype(np.uint64) * np.uint64(offset)
     for i, x in enumerate(tuple_nodes):
-        c[x] = offset + i
+        c[x] += np.uint64(i + 1)
     return c
 
 
 def witness(g: CSR, labels: np.ndarray, kmax: int, count: Count) -> list[int] | None:
     """Greedy individualisation-refinement on G alone: individualise the first
     node of a largest non-singleton cell until the colouring is discrete."""
-    offset = int(labels.max()) + 1 if labels.size else 0
+    offset = kmax + 1
     chosen: list[int] = []
     while True:
         blk, k = stable(g, colouring(labels, chosen, offset), count)
@@ -93,13 +98,13 @@ def decide(g: CSR, h: CSR, lg: np.ndarray, lh: np.ndarray, as_: list[int], count
         return False
     s = P.sum_csr(g, h)
     lab = P.dense_ids(np.concatenate([lg, lh])).astype(np.uint64)
-    offset = int(lab.max()) + 1 if lab.size else 0
+    offset = np.uint64(len(as_) + 1)
 
     def colours(bs: list[int]) -> np.ndarray:
-        c = lab.copy()
+        c = lab * offset
         for i, (a, b) in enumerate(zip(as_, bs)):
-            c[a] = offset + i
-            c[n1 + b] = offset + i
+            c[a] += np.uint64(i + 1)
+            c[n1 + b] += np.uint64(i + 1)
         return stable(s, c, count)[0]
 
     def search(bs: list[int]) -> bool:
