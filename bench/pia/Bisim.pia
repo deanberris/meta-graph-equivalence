@@ -59,6 +59,8 @@ interface C @abi(c) = sig
     -> (noff : inout mutable [u32]) -> (nadj : inout mutable [u32]) -> u64
   let scatter : (n1 : u32) -> (n2 : u32) -> (off : [u32]) -> (adj : [u32])
     -> (alive : inout mutable [bool]) -> u64
+  let refine_counting : (n : u32) -> (off : [u32]) -> (adj : [u32]) -> (blk : [u32])
+    -> (sgn : inout mutable [u64]) -> u64
 end
 
 (** The cell of pair `(a, b)` in a dense `n1 * n2` relation. *)
@@ -765,6 +767,32 @@ let scatter (n1 : u32) (n2 : u32) (off : [u32]) (adj : [u32])
           if b < n2 && i < len alive then alive.[i] <- true else ()
         done
       else ())
+    else ()
+  done;
+  w
+
+
+(** One round of *counting* colour refinement (the multiset version, as in
+    counting bisimulation and 1-WL). A node's signature hashes its own block
+    with the multiset of its successors' blocks, combined by wrapping sums, so
+    repeated successors count. *)
+let refine_counting (n : u32) (off : [u32]) (adj : [u32]) (blk : [u32])
+    (sgn : inout mutable [u64]) : u64
+= let w : mutable u64 = 0 in
+  for x in 0 .. n do
+    w <- w +| 1;
+    if x < len blk && x < len sgn && x + 1 < len off then (
+      let acc : mutable u64 = 0 in
+      let lo = off.[x] in
+      let hi = off.[x + 1] in
+      if hi <= len adj then
+        for k in lo .. hi do
+          w <- w +| 1;
+          let y = adj.[k] in
+          if y < len blk then acc <- wadd acc (mix (wadd blk.[y] 1)) else ()
+        done
+      else ();
+      sgn.[x] <- mix (wadd (mix (wadd blk.[x] 1)) (mix (wadd acc 0x9E3779B97F4A7C15))))
     else ()
   done;
   w

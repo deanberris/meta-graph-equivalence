@@ -8,3 +8,8 @@ import MetaGraph.Trees
 import MetaGraph.Discrete
 import MetaGraph.Abstraction
 import MetaGraph.EAware
+import MetaGraph.IRDepth
+import MetaGraph.IRBounds
+import MetaGraph.Forests
+import MetaGraph.Refinement
+import MetaGraph.Hanging

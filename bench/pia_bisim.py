@@ -81,6 +81,7 @@ def lib():
         sig("project_sparse", ["u", "u", "s", "s", "s", "s", "s"], ctypes.c_uint64)
         sig("prune_sparse", ["u", "u"] + ["s"] * 7, ctypes.c_uint64)
         sig("scatter", ["u", "u", "s", "s", "s"], ctypes.c_uint64)
+        sig("refine_counting", ["u", "s", "s", "s", "s"], ctypes.c_uint64)
         _lib = L
     return _lib
 
