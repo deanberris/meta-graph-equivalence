@@ -1,0 +1,51 @@
+# Research log
+
+One entry for each user direction, oldest first. Each points to the commits
+and files it produced.
+
+## 2026-12-11
+
+1. **Set up Lean 4 + Mathlib; formalise the meta-graph with the equivalence
+   function as a parameter; prove iso = bisimulation + bijection; formalise
+   the self-loop vs 2-cycle counterexample; compare costs with partition
+   refinement and the association graph.**
+   → `MetaGraph/Basic.lean`, `IsoBisim.lean`, `Counterexample.lean`,
+   `docs/cost-comparison.md` (PR #1).
+2. **Formalise the counting bisimulation variant.**
+   → `MetaGraph/Counting.lean` (PR #1).
+3. **Can the gap between O(m log n) and O(|M|) be reclaimed for a more
+   relaxed E?** Answer: yes for difunctional E; partly via saturation;
+   O(|E| + nm) in general.
+   → `MetaGraph/Saturation.lean`, `Difunctional.lean`, cost doc update
+   (PR #1).
+4. **Land PR #1; push toward an upper bound on a subset of isomorphism
+   problems that might be in P.**
+   → `MetaGraph/Trees.lean`, `Discrete.lean`, `docs/iso-in-p.md` (PR #2).
+5. **Recursively build meta-graphs of meta-graphs to reduce large graph
+   bisimulation on arbitrary E.** Answer: recursing up cannot help; recursing
+   down through modal block graphs gives sound pruning.
+   → `MetaGraph/Abstraction.lean`, `docs/recursive-meta-graphs.md` (PR #2).
+6. **Benchmark refinement-history pruning.** New rule: commit and push every
+   iteration, and keep the prompting direction in the Git history (see
+   `CLAUDE.md`).
+   → `bench/`, `docs/benchmark.md` (PR #2).
+7. **Use Pia (pia-lang.dev) for the algorithms.**
+   → `bench/pia/Bisim.pia` (proved kernels), `bench/pia_bisim.py` (PR #2).
+8. **Use the latest Pia compiler and REPL builds, not the 0.1.0 release.**
+   → built with `piac 0.1.0+1143.2a71facb34a3`; findings in
+   `docs/benchmark.md` and `bench/results/` (PR #2).
+9. **Try E-aware refinement.** Colour G ⊎ H by the connected components of
+   E, refine, and cut to same-block pairs, iterated. This is about 7× faster
+   than unpruned on E = ⊤ and 1.8× on a random E, and exact on label E. It
+   does nothing for interval (tolerance) E, which disproves the prediction
+   made in entry 8's write-up.
+   → `MetaGraph/EAware.lean`, `bench/pia/Bisim.pia` (`components`, `cut`),
+   `docs/benchmark.md` (PR #2).
+10. **Always commit and push as we go; use issues to track future potential
+    directions.** New `CLAUDE.md` rule. Issues #3–#15 (label `direction`)
+    cover the open steps from `docs/benchmark.md`,
+    `docs/recursive-meta-graphs.md` and `docs/iso-in-p.md`, and those docs
+    link to them.
+11. **Merge as soon as a PR is green, to keep preserving history as
+    understanding evolves.** New `CLAUDE.md` rule: merge commits, never
+    squash. PR #2 merged under it.

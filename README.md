@@ -19,7 +19,14 @@ Given digraphs `G : Digraph V`, `H : Digraph W` and an *equivalence function*
 | `MetaGraph/Counting.lean` | counting bisimulation (successors matched one-to-one = a perfect matching in the meta-graph); `counting_strictly_finer`; **`iso_iff_countingBisim_bijective`**; `counting_bijection_cannot_be_dropped` |
 | `MetaGraph/Saturation.lean` | **`bisimilar_saturated`**: if self-bisimulations `S`, `T` saturate `E`, the greatest bisimulation inside `E` is a union of blocks; **`bisimilar_iff_quotient`**: it reduces exactly to the quotient graphs |
 | `MetaGraph/Difunctional.lean` | `difunctional_iff_exists_labels`; **`bisimilar_iff_sum`**: for difunctional `E`, bisimilarity inside `E` = labelled bisimilarity on `G ⊎ H` (an equivalence, `bisimilar_equivalence`), i.e. Paige–Tarjan's `O(m log n)` setting |
+| `MetaGraph/Trees.lean` | **`tree_iso_iff_countingBisimilar`**: rooted out-trees are isomorphic iff their roots are counting bisimilar (no bijection search); `plain_bisim_insufficient_on_trees` |
+| `MetaGraph/Discrete.lean` | the fixpoint decides isomorphism when refinement is discrete (`iso_iff_bijectiveRel_of_functional`); **`iso_iff_exists_individualise`**: the branching step of individualisation–refinement |
+| `MetaGraph/Abstraction.lean` | modal (must/may) block graphs; **`IsModalBisim.map`**: abstraction is sound; **`bisimilar_iff_prune`**: pruning `E` by the abstract verdict loses nothing, and the step recurses (`bisimilar_iff_prune_two_levels`) |
+| `MetaGraph/EAware.lean` | E-aware pruning: **`bisimilar_iff_prune_coarser`** (cut `E` to bisimilarity inside any coarser `E'`) and **`bisimilar_iff_prune_labels`** (cut to same block of the stable partition of `G ⊎ H` refined from any labelling `E` respects; no abstract solve, and it iterates) |
+| `bench/` | refinement-history and E-aware pruning benchmark: proved Pia kernels (`bench/pia/Bisim.pia`), Python driver and reference, seven workloads; findings in `docs/benchmark.md` (measured, not proved) |
 | `docs/cost-comparison.md` | meta-graph vs partition refinement (bisimulation) and association graph (isomorphism) |
+| `docs/recursive-meta-graphs.md` | recursing up (pairs of pairs) vs down (block hierarchies) for bisimulation inside arbitrary `E` |
+| `docs/iso-in-p.md` | which isomorphism classes this approach puts in P, and the Cai–Fürer–Immerman barrier |
 
 Takeaway: with `E` held fixed, isomorphism is exactly bisimulation whose
 matching is a bijection. The choice of `E` does not separate the two notions.

@@ -1,0 +1,572 @@
+(** Kernels for the refinement-history pruning benchmark (docs/benchmark.md).
+
+    Graphs are in CSR form: node `x`'s neighbours are `adj.[off.[x] .. off.[x + 1]]`.
+    A relation between graphs of `n1` and `n2` nodes is a dense `[bool]` of
+    `n1 * n2` cells, pair `(a, b)` at `a * n2 + b`.
+
+    What is proved here is that every kernel is memory safe and free of
+    overflow on *any* input. Every index is guarded, so the contracts need no
+    quantified well-formedness conditions. That the kernels compute the
+    greatest (modal) bisimulation is the Lean development's statement
+    (`isBisim_iff_isMetaClosed`, `IsModalBisim.map`, `bisimilar_iff_prune`); the
+    harness checks the results against an independent Python reference on every
+    run. Each kernel returns the number of elementary steps it took. *)
+module Bench.Bisim : C
+
+interface C @abi(c) = sig
+  let transpose : (n : u32) -> (off : [u32]) -> (adj : [u32])
+    -> (poff : inout mutable [u32]) -> (padj : inout mutable [u32])
+    -> (cur : inout mutable [u32]) -> u64
+  let solve_modal : (n1 : u32) -> (n2 : u32)
+    -> (must1o : [u32]) -> (must1a : [u32]) -> (may1o : [u32]) -> (may1a : [u32])
+    -> (mustp1o : [u32]) -> (mustp1a : [u32]) -> (mayp1o : [u32]) -> (mayp1a : [u32])
+    -> (must2o : [u32]) -> (must2a : [u32]) -> (may2o : [u32]) -> (may2a : [u32])
+    -> (mustp2o : [u32]) -> (mustp2a : [u32]) -> (mayp2o : [u32]) -> (mayp2a : [u32])
+    -> (alive : inout mutable [bool]) -> (cf : inout mutable [u32])
+    -> (cb : inout mutable [u32]) -> (qa : inout mutable [u32])
+    -> (qb : inout mutable [u32]) -> u64
+  let block_counts : (n : u32) -> (nb : u32) -> (off : [u32]) -> (adj : [u32])
+    -> (blk : [u32]) -> (stamp : inout mutable [u32]) -> (cnt : inout mutable [u32])
+    -> (size : inout mutable [u32]) -> u64
+  let modal_masks : (nb : u32) -> (cnt : [u32]) -> (size : [u32])
+    -> (must : inout mutable [bool]) -> (may : inout mutable [bool]) -> u64
+  let count_true : (xs : [bool]) -> u64
+  let csr_from_mask : (nb : u32) -> (mask : [bool]) -> (off : inout mutable [u32])
+    -> (adj : inout mutable [u32]) -> u64
+  let refine_signatures : (n : u32) -> (off : [u32]) -> (adj : [u32]) -> (blk : [u32])
+    -> (stamp : inout mutable [u32]) -> (sgn : inout mutable [u64]) -> u64
+  let renumber : (sgn : [u64]) -> (keys : inout mutable [u64]) -> (ids : inout mutable [u32])
+    -> (used : inout mutable [bool]) -> (blk : inout mutable [u32])
+    -> (stats : inout mutable [u64]) -> u32
+  let project : (n1 : u32) -> (n2 : u32) -> (k2 : u32) -> (cur : [bool]) -> (bg : [u32])
+    -> (bh : [u32]) -> (abs : inout mutable [bool]) -> u64
+  let prune : (n1 : u32) -> (n2 : u32) -> (k2 : u32) -> (cur : inout mutable [bool])
+    -> (bg : [u32]) -> (bh : [u32]) -> (abs : [bool]) -> u64
+  let components : (n1 : u32) -> (n2 : u32) -> (cur : [bool])
+    -> (col : inout mutable [u32]) -> (queue : inout mutable [u64])
+    -> (seen : inout mutable [bool]) -> (stats : inout mutable [u64]) -> u32
+  let cut : (n1 : u32) -> (n2 : u32) -> (cur : inout mutable [bool]) -> (col : [u32]) -> u64
+end
+
+(** The cell of pair `(a, b)` in a dense `n1 * n2` relation. *)
+let ix (a : u32) (b : u32) (n2 : u32) : u64 = a * n2 + b
+
+(** Reverse a CSR graph: `poff`/`padj` get the predecessor lists. `poff` needs
+    `n + 1` cells, `padj` `len adj`, and `cur` `n` cells of scratch. *)
+let transpose (n : u32) (off : [u32]) (adj : [u32])
+    (poff : inout mutable [u32]) (padj : inout mutable [u32])
+    (cur : inout mutable [u32]) : u64
+= let w : mutable u64 = 0 in
+  for i in 0 .. len poff do poff.[i] <- 0 done;
+  for x in 0 .. n do
+    if x + 1 < len off then (
+      let lo = off.[x] in
+      let hi = off.[x + 1] in
+      if hi <= len adj then
+        for k in lo .. hi do
+          w <- w +| 1;
+          let y = adj.[k] in
+          if y < n && y + 1 < len poff && poff.[y + 1] < max u32 then
+            poff.[y + 1] <- poff.[y + 1] + 1
+          else ()
+        done
+      else ())
+    else ()
+  done;
+  for i in 1 .. len poff do
+    poff.[i] <- poff.[i] +| poff.[i - 1]
+  done;
+  for i in 0 .. len cur do
+    if i < len poff then cur.[i] <- poff.[i] else cur.[i] <- 0
+  done;
+  for x in 0 .. n do
+    if x + 1 < len off then (
+      let lo = off.[x] in
+      let hi = off.[x + 1] in
+      if hi <= len adj then
+        for k in lo .. hi do
+          w <- w +| 1;
+          let y = adj.[k] in
+          if y < n && y < len cur then (
+            let p = cur.[y] in
+            if p < len padj && p < max u32 then (
+              padj.[p] <- x;
+              cur.[y] <- p + 1)
+            else ())
+          else ()
+        done
+      else ())
+    else ()
+  done;
+  w
+
+(** Greatest modal bisimulation inside the candidates `alive` (written in
+    place). forth: `(a, b)` alive and `a'` in `must1 a` need some `b'` in
+    `may2 b` with `(a', b')` alive; back is symmetric. For concrete graphs, pass
+    the successor lists as both must and may. `cf`, `cb` need `n1 * n2` cells
+    and `qa`, `qb` `n1 * n2` cells of scratch. *)
+let solve_modal (n1 : u32) (n2 : u32)
+    (must1o : [u32]) (must1a : [u32]) (may1o : [u32]) (may1a : [u32])
+    (mustp1o : [u32]) (mustp1a : [u32]) (mayp1o : [u32]) (mayp1a : [u32])
+    (must2o : [u32]) (must2a : [u32]) (may2o : [u32]) (may2a : [u32])
+    (mustp2o : [u32]) (mustp2a : [u32]) (mayp2o : [u32]) (mayp2a : [u32])
+    (alive : inout mutable [bool]) (cf : inout mutable [u32])
+    (cb : inout mutable [u32]) (qa : inout mutable [u32])
+    (qb : inout mutable [u32]) : u64
+= let w : mutable u64 = 0 in
+  for i in 0 .. len cf do cf.[i] <- 0 done;
+  for i in 0 .. len cb do cb.[i] <- 0 done;
+  (* Counters: cf[a', b] = #{b' in may2 b : (a', b') alive},
+               cb[a, b'] = #{a' in may1 a : (a', b') alive}. *)
+  for a2 in 0 .. n1 do
+    for b2 in 0 .. n2 do
+      let i = ix a2 b2 n2 in
+      if i < len alive && alive.[i] then (
+        w <- w +| 1;
+        if b2 + 1 < len mayp2o then (
+          let lo = mayp2o.[b2] in
+          let hi = mayp2o.[b2 + 1] in
+          if hi <= len mayp2a then
+            for k in lo .. hi do
+              w <- w +| 1;
+              let b = mayp2a.[k] in
+              let j = ix a2 b n2 in
+              if b < n2 && j < len cf && cf.[j] < max u32 then cf.[j] <- cf.[j] + 1 else ()
+            done
+          else ())
+        else ();
+        if a2 + 1 < len mayp1o then (
+          let lo = mayp1o.[a2] in
+          let hi = mayp1o.[a2 + 1] in
+          if hi <= len mayp1a then
+            for k in lo .. hi do
+              w <- w +| 1;
+              let a = mayp1a.[k] in
+              let j = ix a b2 n2 in
+              if a < n1 && j < len cb && cb.[j] < max u32 then cb.[j] <- cb.[j] + 1 else ()
+            done
+          else ())
+        else ())
+      else ()
+    done
+  done;
+  (* First pass: kill every pair whose forth or back already fails. *)
+  let tail : mutable usize = 0 in
+  for a in 0 .. n1
+    invariant tail <= len qa
+  do
+    for b in 0 .. n2
+      invariant tail <= len qa
+    do
+      let i = ix a b n2 in
+      if i < len alive && alive.[i] then (
+        let dead : mutable bool = false in
+        if a + 1 < len must1o then (
+          let lo = must1o.[a] in
+          let hi = must1o.[a + 1] in
+          if hi <= len must1a then
+            for k in lo .. hi do
+              w <- w +| 1;
+              let a2 = must1a.[k] in
+              let j = ix a2 b n2 in
+              if a2 < n1 && j < len cf && cf.[j] = 0 then dead <- true else ()
+            done
+          else ())
+        else ();
+        if b + 1 < len must2o then (
+          let lo = must2o.[b] in
+          let hi = must2o.[b + 1] in
+          if hi <= len must2a then
+            for k in lo .. hi do
+              w <- w +| 1;
+              let b2 = must2a.[k] in
+              let j = ix a b2 n2 in
+              if b2 < n2 && j < len cb && cb.[j] = 0 then dead <- true else ()
+            done
+          else ())
+        else ();
+        if dead then (
+          alive.[i] <- false;
+          if tail < len qa && tail < len qb then (
+            qa.[tail] <- a;
+            qb.[tail] <- b;
+            tail <- tail + 1)
+          else ())
+        else ())
+      else ()
+    done
+  done;
+  (* Propagate deaths through the counters. Each pair is queued at most once. *)
+  let head : mutable usize = 0 in
+  while head < tail
+    invariant head <= tail && tail <= len qa
+    decreases len qa - head
+  do
+    let a2 = qa.[head] in
+    let b2 = if head < len qb then qb.[head] else 0 in
+    head <- head + 1;
+    w <- w +| 1;
+    (* forth: b in may-pred2(b2) loses a witness for (a2, b) *)
+    if b2 < n2 && b2 + 1 < len mayp2o then (
+      let lo = mayp2o.[b2] in
+      let hi = mayp2o.[b2 + 1] in
+      if hi <= len mayp2a then
+        for k in lo .. hi
+          invariant head <= tail && tail <= len qa
+        do
+          w <- w +| 1;
+          let b = mayp2a.[k] in
+          let j = ix a2 b n2 in
+          if b < n2 && j < len cf && cf.[j] > 0 then (
+            cf.[j] <- cf.[j] - 1;
+            if cf.[j] = 0 && a2 < n1 && a2 + 1 < len mustp1o then (
+              let lo' = mustp1o.[a2] in
+              let hi' = mustp1o.[a2 + 1] in
+              if hi' <= len mustp1a then
+                for k' in lo' .. hi'
+                  invariant head <= tail && tail <= len qa
+                do
+                  w <- w +| 1;
+                  let a = mustp1a.[k'] in
+                  let i = ix a b n2 in
+                  if a < n1 && i < len alive && alive.[i] then (
+                    alive.[i] <- false;
+                    if tail < len qa && tail < len qb then (
+                      qa.[tail] <- a;
+                      qb.[tail] <- b;
+                      tail <- tail + 1)
+                    else ())
+                  else ()
+                done
+              else ())
+            else ())
+          else ()
+        done
+      else ())
+    else ();
+    (* back: a in may-pred1(a2) loses a witness for (a, b2) *)
+    if a2 < n1 && a2 + 1 < len mayp1o then (
+      let lo = mayp1o.[a2] in
+      let hi = mayp1o.[a2 + 1] in
+      if hi <= len mayp1a then
+        for k in lo .. hi
+          invariant head <= tail && tail <= len qa
+        do
+          w <- w +| 1;
+          let a = mayp1a.[k] in
+          let j = ix a b2 n2 in
+          if a < n1 && j < len cb && cb.[j] > 0 then (
+            cb.[j] <- cb.[j] - 1;
+            if cb.[j] = 0 && b2 < n2 && b2 + 1 < len mustp2o then (
+              let lo' = mustp2o.[b2] in
+              let hi' = mustp2o.[b2 + 1] in
+              if hi' <= len mustp2a then
+                for k' in lo' .. hi'
+                  invariant head <= tail && tail <= len qa
+                do
+                  w <- w +| 1;
+                  let b = mustp2a.[k'] in
+                  let i = ix a b n2 in
+                  if b < n2 && i < len alive && alive.[i] then (
+                    alive.[i] <- false;
+                    if tail < len qa && tail < len qb then (
+                      qa.[tail] <- a;
+                      qb.[tail] <- b;
+                      tail <- tail + 1)
+                    else ())
+                  else ()
+                done
+              else ())
+            else ())
+          else ()
+        done
+      else ())
+    else ()
+  done;
+  w
+
+(** The block graph's counts under the block map `blk` (`nb` blocks):
+    `size.[p]` is the number of nodes in block `p`, and `cnt.[p * nb + q]` the
+    number of them with a successor in block `q`. `stamp` needs `nb` cells. *)
+let block_counts (n : u32) (nb : u32) (off : [u32]) (adj : [u32]) (blk : [u32])
+    (stamp : inout mutable [u32]) (cnt : inout mutable [u32])
+    (size : inout mutable [u32]) : u64
+= let w : mutable u64 = 0 in
+  for i in 0 .. len stamp do stamp.[i] <- 0 done;
+  for i in 0 .. len cnt do cnt.[i] <- 0 done;
+  for i in 0 .. len size do size.[i] <- 0 done;
+  for x in 0 .. n do
+    w <- w +| 1;
+    if x < len blk && x + 1 < len off then (
+      let p = blk.[x] in
+      if p < nb && p < len size && size.[p] < max u32 then size.[p] <- size.[p] + 1 else ();
+      let lo = off.[x] in
+      let hi = off.[x + 1] in
+      if hi <= len adj then
+        for k in lo .. hi do
+          w <- w +| 1;
+          let y = adj.[k] in
+          if y < n && y < len blk then (
+            let q = blk.[y] in
+            if q < len stamp && stamp.[q] <> x + 1 then (
+              stamp.[q] <- x + 1;
+              let j = ix p q nb in
+              if p < nb && q < nb && j < len cnt && cnt.[j] < max u32 then
+                cnt.[j] <- cnt.[j] + 1
+              else ())
+            else ())
+          else ()
+        done
+      else ())
+    else ()
+  done;
+  w
+
+(** must = every node of the block has a successor in the target block
+    (`cnt = size`), may = some node does (`cnt > 0`). *)
+let modal_masks (nb : u32) (cnt : [u32]) (size : [u32])
+    (must : inout mutable [bool]) (may : inout mutable [bool]) : u64
+= let w : mutable u64 = 0 in
+  for p in 0 .. nb do
+    for q in 0 .. nb do
+      w <- w +| 1;
+      let j = ix p q nb in
+      if p < len size && j < len cnt && j < len must && j < len may then (
+        may.[j] <- cnt.[j] > 0;
+        must.[j] <- cnt.[j] = size.[p])
+      else ()
+    done
+  done;
+  w
+
+let count_true (xs : [bool]) : u64
+= let c : mutable u64 = 0 in
+  for i in 0 .. len xs
+    invariant c <= i
+  do
+    if xs.[i] then c <- c + 1 else ()
+  done;
+  c
+
+(** CSR lists of a dense `nb * nb` adjacency mask. `off` needs `nb + 1` cells
+    and `adj` `count_true mask`. *)
+let csr_from_mask (nb : u32) (mask : [bool]) (off : inout mutable [u32])
+    (adj : inout mutable [u32]) : u64
+= let w : mutable u64 = 0 in
+  let pos : mutable u32 = 0 in
+  if 0 < len off then off.[0] <- 0 else ();
+  for p in 0 .. nb do
+    for q in 0 .. nb do
+      w <- w +| 1;
+      let j = ix p q nb in
+      if j < len mask && mask.[j] then (
+        if pos < len adj then adj.[pos] <- q else ();
+        if pos < max u32 then pos <- pos + 1 else ())
+      else ()
+    done;
+    if p + 1 < len off then off.[p + 1] <- pos else ()
+  done;
+  w
+
+(** splitmix64's finaliser. *)
+let mix (z0 : u64) : u64 @overflow(wrap)
+= let z1 : u64 = (z0 ^ (z0 >> 30)) * 0xBF58476D1CE4E5B9 in
+  let z2 : u64 = (z1 ^ (z1 >> 27)) * 0x94D049BB133111EB in
+  z2 ^ (z2 >> 31)
+
+let wadd (a : u64) (b : u64) : u64 @overflow(wrap) = a + b
+
+(** One round of partition refinement's signature: a hash of the node's
+    block and the *set* of its successors' blocks (deduplicated with `stamp`,
+    combined by a commutative sum). Equal signatures give equal new blocks.
+    A collision can only merge blocks, which keeps pruning sound
+    (`IsModalBisim.map` holds for any block map). *)
+let refine_signatures (n : u32) (off : [u32]) (adj : [u32]) (blk : [u32])
+    (stamp : inout mutable [u32]) (sgn : inout mutable [u64]) : u64
+= let w : mutable u64 = 0 in
+  for i in 0 .. len stamp do stamp.[i] <- 0 done;
+  for x in 0 .. n do
+    w <- w +| 1;
+    if x < len blk && x < len sgn && x + 1 < len off then (
+      let acc : mutable u64 = 0 in
+      let lo = off.[x] in
+      let hi = off.[x + 1] in
+      if hi <= len adj then
+        for k in lo .. hi do
+          w <- w +| 1;
+          let y = adj.[k] in
+          if y < n && y < len blk then (
+            let q = blk.[y] in
+            if q < len stamp && stamp.[q] <> x + 1 then (
+              stamp.[q] <- x + 1;
+              acc <- wadd acc (mix (wadd q 1)))
+            else ())
+          else ()
+        done
+      else ();
+      sgn.[x] <- mix (wadd (mix (wadd blk.[x] 1)) (mix (wadd acc 0x9E3779B97F4A7C15))))
+    else ()
+  done;
+  w
+
+(** Dense block numbers for the signatures, in order of first appearance, by
+    linear probing in a table of `len keys` slots (at least `len sgn + 1`).
+    Returns the number of blocks; `stats.[0]` gets the work. *)
+let renumber (sgn : [u64]) (keys : inout mutable [u64]) (ids : inout mutable [u32])
+    (used : inout mutable [bool]) (blk : inout mutable [u32])
+    (stats : inout mutable [u64]) : u32
+= let w : mutable u64 = 0 in
+  let next : mutable u32 = 0 in
+  for i in 0 .. len used do used.[i] <- false done;
+  let cap : u64 = len keys in
+  for x in 0 .. len sgn do
+    w <- w +| 1;
+    let s = sgn.[x] in
+    if cap > 0 then (
+      let probe : mutable u64 = 0 in
+      let found : mutable bool = false in
+      while found = false && probe < cap
+        decreases cap - probe
+      do
+        w <- w +| 1;
+        let slot : u64 = (wadd (mix s) probe) % cap in
+        if slot < len used && slot < len ids then (
+          if used.[slot] = false then (
+            used.[slot] <- true;
+            keys.[slot] <- s;
+            ids.[slot] <- next;
+            if x < len blk then blk.[x] <- next else ();
+            if next < max u32 then next <- next + 1 else ();
+            found <- true)
+          else (
+            if keys.[slot] = s then (
+              if x < len blk then blk.[x] <- ids.[slot] else ();
+              found <- true)
+            else ()))
+        else ();
+        probe <- probe + 1
+      done)
+    else ()
+  done;
+  if 0 < len stats then stats.[0] <- w else ();
+  next
+
+(** The image of the candidates under the block maps: `abs.[bg a * k2 + bh b]`
+    is set when some candidate `(a, b)` maps there. *)
+let project (n1 : u32) (n2 : u32) (k2 : u32) (cur : [bool]) (bg : [u32]) (bh : [u32])
+    (abs : inout mutable [bool]) : u64
+= let w : mutable u64 = 0 in
+  for i in 0 .. len abs do abs.[i] <- false done;
+  for a in 0 .. n1 do
+    for b in 0 .. n2 do
+      w <- w +| 1;
+      let i = ix a b n2 in
+      if i < len cur && cur.[i] && a < len bg && b < len bh then (
+        let j = ix bg.[a] bh.[b] k2 in
+        if j < len abs then abs.[j] <- true else ())
+      else ()
+    done
+  done;
+  w
+
+(** Pruning (`bisimilar_iff_prune`): keep a candidate only if its blocks
+    survived at the abstract level. *)
+let prune (n1 : u32) (n2 : u32) (k2 : u32) (cur : inout mutable [bool]) (bg : [u32])
+    (bh : [u32]) (abs : [bool]) : u64
+= let w : mutable u64 = 0 in
+  for a in 0 .. n1 do
+    for b in 0 .. n2 do
+      w <- w +| 1;
+      let i = ix a b n2 in
+      if i < len cur && cur.[i] && a < len bg && b < len bh then (
+        let j = ix bg.[a] bh.[b] k2 in
+        if j < len abs then cur.[i] <- abs.[j] else cur.[i] <- false)
+      else ()
+    done
+  done;
+  w
+
+
+(** E-aware colouring (`bisimilar_iff_prune_labels`): colour each node of
+    `G ⊎ H` by its connected component in the bipartite graph of `cur`, where
+    G's node `a` is `a` and H's node `b` is `n1 + b`. It uses a breadth-first
+    search with `queue` and `seen` of `n1 + n2` cells. A node with no partner is
+    a component of its own. Returns the number of colours; `stats.[0]` gets
+    the work. *)
+let components (n1 : u32) (n2 : u32) (cur : [bool]) (col : inout mutable [u32])
+    (queue : inout mutable [u64]) (seen : inout mutable [bool])
+    (stats : inout mutable [u64]) : u32
+= let w : mutable u64 = 0 in
+  let next : mutable u32 = 0 in
+  let g1 : u64 = n1 in
+  for i in 0 .. len seen do seen.[i] <- false done;
+  for s in 0 .. len seen do
+    w <- w +| 1;
+    if seen.[s] = false && 0 < len queue then (
+      seen.[s] <- true;
+      if s < len col then col.[s] <- next else ();
+      queue.[0] <- s;
+      let head : mutable u64 = 0 in
+      let tail : mutable u64 = 1 in
+      while head < tail
+        invariant tail <= len queue
+        decreases len queue - head
+      do
+        let x = queue.[head] in
+        head <- head + 1;
+        if x < g1 then (
+          let a : u32 = x in
+          for b in 0 .. n2
+            invariant tail <= len queue
+          do
+            w <- w +| 1;
+            let i = ix a b n2 in
+            let y : u64 = g1 + b in
+            if i < len cur && cur.[i] && y < len seen && seen.[y] = false && tail < len queue then (
+              seen.[y] <- true;
+              if y < len col then col.[y] <- next else ();
+              queue.[tail] <- y;
+              tail <- tail + 1)
+            else ()
+          done)
+        else (
+          let d : u64 = x - g1 in
+          if d < n2 then (
+            let b : u32 = d in
+            for a in 0 .. n1
+              invariant tail <= len queue
+            do
+              w <- w +| 1;
+              let i = ix a b n2 in
+              let y : u64 = a in
+              if i < len cur && cur.[i] && y < len seen && seen.[y] = false && tail < len queue then (
+                seen.[y] <- true;
+                if y < len col then col.[y] <- next else ();
+                queue.[tail] <- y;
+                tail <- tail + 1)
+              else ()
+            done)
+          else ())
+      done;
+      if next < max u32 then next <- next + 1 else ())
+    else ()
+  done;
+  if 0 < len stats then stats.[0] <- w else ();
+  next
+
+(** The E-aware cut: keep a candidate `(a, b)` only if `a` and `n1 + b` are in
+    the same block of the stable partition `col` of `G ⊎ H`. *)
+let cut (n1 : u32) (n2 : u32) (cur : inout mutable [bool]) (col : [u32]) : u64
+= let w : mutable u64 = 0 in
+  let g1 : u64 = n1 in
+  for a in 0 .. n1 do
+    for b in 0 .. n2 do
+      w <- w +| 1;
+      let i = ix a b n2 in
+      let y : u64 = g1 + b in
+      if i < len cur && cur.[i] then (
+        if a < len col && y < len col then cur.[i] <- col.[a] = col.[y] else cur.[i] <- false)
+      else ()
+    done
+  done;
+  w
