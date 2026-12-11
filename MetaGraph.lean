@@ -26,3 +26,4 @@ import MetaGraph.Mixed
 import MetaGraph.MixedTies
 import MetaGraph.MixedSearch
 import MetaGraph.Shape
+import MetaGraph.ShapeEquiv
