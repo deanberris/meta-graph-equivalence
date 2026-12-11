@@ -24,8 +24,9 @@ All three decide the greatest bisimulation inside a candidate relation `E`.
     `Bisimilar E'` loses nothing. That theorem uses no axioms;
     `bisimilar_iff_prune_labels` uses `propext` and `Quot.sound`.
 - **Proved in Pia.** Every kernel in `bench/pia/Bisim.pia` passes
-  `piac --verify`, with 477 goals proved and none failed (the count includes
-  the `IR_k`, hanging-class and layered-class kernels). The goals cover
+  `piac --verify`, with 691 goals proved and none failed (the count includes
+  the `IR_k`, hanging-class and layered-class kernels, and the result checker
+  `check_equitable`). The goals cover
   memory safety, absence of overflow and index bounds on *any* input. They
   do not say that the kernels compute bisimilarity, or that colour
   refinement reaches the coarsest stable partition. That rests on the
@@ -287,9 +288,18 @@ How sparse `eaware`'s time ratio changes with n (250 → 500 → 1000 → 2000):
   O((n + m) · rounds), not Paige–Tarjan's O(m log n). Signatures are 64-bit
   hashes. A collision would merge blocks, which keeps the cut sound but
   could weaken it.
+  - Since #8 the result can be checked: `ir.certified` builds a certificate
+    and the proved Pia kernel `check_equitable` accepts it only if "same
+    colour" is a counting bisimulation (`isCountingBisim_of_cert` in
+    `MetaGraph/KernelSpec.lean`). With `ir.CERTIFY = True` every result of
+    `ir.stable` is checked; `test_ir`, `test_hanging` and `test_layered` all
+    pass that way. On a 3-regular graph with 200,000 nodes the kernel check
+    takes 3.5 ms and building the certificate in numpy 133 ms
+    (`bench/test_certify.py`).
 - **One machine, single-threaded, n ≤ 2000, synthetic workloads.** Real graph
   pairs: #6. Paige–Tarjan and counting refinement: #7. Proving the kernels
-  correct, not just memory safe: #8.
+  correct, not just memory safe: #8 (checked results) and #33 (the kernel
+  itself).
 
 ## Possible next steps
 

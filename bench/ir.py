@@ -69,6 +69,11 @@ def _scratch(kind: str, n: int) -> tuple:
     return _ws[key]
 
 
+# When set, every result of `stable` is checked by `check_equitable` (#8), so a
+# hash collision that merged two non-bisimilar nodes would be caught.
+CERTIFY = False
+
+
 def stable(g: CSR, init: np.ndarray, count: Count) -> tuple[np.ndarray, int]:
     """The stable counting refinement of g from the colouring init, computed
     to the fixpoint in one call of the Pia kernel `stable_counting`."""
@@ -78,7 +83,55 @@ def stable(g: CSR, init: np.ndarray, count: Count) -> tuple[np.ndarray, int]:
                               *sl(sgn), *sl(keys), *sl(ids), *sl(used), *sl(stats))
     count.refinements += 1
     count.steps += int(stats[0])
+    if CERTIFY and not certified(g, init, blk):
+        raise RuntimeError("stable_counting returned a colouring that check_equitable rejects")
     return blk.copy(), int(k)
+
+
+def certificate(g: CSR, blk: np.ndarray) -> tuple:
+    """The untrusted certificate for `check_equitable`: the graph with each
+    node's targets sorted, the edge owners, the colouring with each colour
+    replaced by its least node, and the matching `pi` (with inverse `back`) of
+    each node's edges onto its representative's, pairing them in order of the
+    target's colour. If the colouring is not equitable the pairing is wrong
+    somewhere and the check rejects it."""
+    n = g.n
+    off = g.off.astype(np.int64)
+    deg = np.diff(off)
+    src = np.repeat(np.arange(n, dtype=np.int64), deg)
+    adj = g.adj[np.lexsort((g.adj, src))].astype(np.uint32)
+    first = np.full(int(blk.max()) + 1 if n else 0, n, dtype=np.int64)
+    np.minimum.at(first, blk.astype(np.int64), np.arange(n, dtype=np.int64))
+    rep = first[blk.astype(np.int64)]
+    # edges grouped by owner, then by the target's colour
+    order = np.lexsort((rep[adj], src))
+    m = adj.size
+    pos = np.empty(m, dtype=np.int64)
+    pos[order] = np.arange(m, dtype=np.int64)
+    rank = pos - off[src]
+    r = rep[src]
+    j = off[r] + rank                       # the slot of r that edge e takes
+    j = np.where(j < m, j, 0)
+    pi = order[j] if m else j
+    i = off[r] + (np.arange(m, dtype=np.int64) - off[src])   # slot of r for back[k]
+    i = np.where(i < m, i, 0)
+    e = off[src] + rank[i] if m else i
+    e = np.where(e < m, e, 0)
+    back = order[e] if m else e
+    csr = CSR(n, g.off.copy(), adj)
+    return (csr, src.astype(np.uint32), rep.astype(np.uint32),
+            pi.astype(np.uint32), back.astype(np.uint32))
+
+
+def certified(g: CSR, init: np.ndarray, blk: np.ndarray) -> bool:
+    """Whether the Pia kernel `check_equitable`, whose acceptance is proved to
+    imply its postconditions, accepts the colouring blk of g with labels init.
+    By MetaGraph/KernelSpec.lean, acceptance means "same colour" is a counting
+    bisimulation of g that respects init, so no two nodes it merges differ."""
+    csr, src, rep, pi, back = certificate(g, blk)
+    init = np.ascontiguousarray(init, dtype=np.uint64)
+    return bool(lib().check_equitable(*sl(csr.off), *sl(csr.adj), *sl(src), *sl(rep),
+                                      *sl(init), *sl(pi), *sl(back)))
 
 
 def stable_py(g: CSR, init: np.ndarray, count: Count) -> tuple[np.ndarray, int]:

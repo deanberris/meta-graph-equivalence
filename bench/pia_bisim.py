@@ -85,6 +85,7 @@ def lib():
         sig("stable_counting", ["u"] + ["s"] * 10, ctypes.c_uint32)
         sig("assemblable_side", ["u"] + ["s"] * 7, ctypes.c_bool)
         sig("layered_side", ["u"] + ["s"] * 7, ctypes.c_bool)
+        sig("check_equitable", ["s"] * 7, ctypes.c_bool)
         _lib = L
     return _lib
 

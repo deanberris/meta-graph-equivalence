@@ -112,11 +112,21 @@ The total is `O(n^k)` refinements, each of at most `|V|·|W|` rounds
     equivalence, comparing multisets of successor classes);
   - the hashing colour refinement in `bench/` implements those rounds. It
     compares multisets through 64-bit hashes, so a collision could merge
-    classes. That would only make the colouring coarser, and the final
-    bijection check would still be sound;
-  - the overall running times. (Part of #18 remains: formalising the
-    equivalence between multisets and bijections, which links colour
-    refinement to `cbStep`.)
+    classes. A coarser colouring is *not* automatically safe: it can pair a
+    node of `G` with a node of `H` that are not counting bisimilar. Such a
+    merge is now caught by a verified check of the kernel's output (#8,
+    below);
+  - the overall running times.
+- *Proved since* (#18, `MetaGraph/ColourRefinement.lean`): the equivalence
+  between multisets and bijections (`matching_iff_counts`). So colour
+  refinement, as the code runs it, agrees with `cbStep` round by round, and
+  its stopping rule is correct (`countingBisimilar_iff_crRel_of_card`).
+- *Proved since* (#8, `MetaGraph/KernelSpec.lean`): a colouring accepted by
+  the Pia checker `check_equitable` is a counting bisimulation
+  (`isCountingBisim_of_cert`; the Pia `ensures` clauses are transcribed into
+  `EquitableCert` by hand), and hashed rounds never split counting
+  bisimilar nodes (`countingBisimilar_le_of_rounds`, `hash_rounds_step`).
+  That the kernel's code has the hashed-round shape is open (#33).
 - *Tested*:
   - `bench/ir.py` agrees with brute-force isomorphism on 600 small labelled
     digraph pairs (`bench/test_ir.py`);
@@ -198,8 +208,8 @@ every fixed `IR_k`.
 **What is proved, cited and tested.**
 - *Proved in Lean*: the four results above. Their axioms are `propext`,
   `Classical.choice` and `Quot.sound`.
-- *Cited*: that the colour classes of stable refinement give counting
-  bisimilarity (#18, as for `IR_k`). In code, "pinned" is therefore a
+- *Proved since* (#18, `MetaGraph/ColourRefinement.lean`): the colour
+  classes of stable refinement give counting bisimilarity. In code, "pinned" is therefore a
   singleton cell, and "bi-unique" is a colour with one node on each side.
 - *Tested*: `bench/test_hanging.py` checks `bench/ir.py`'s
   `hanging_witness` and `decide_hanging` against brute-force isomorphism on
@@ -328,8 +338,8 @@ individualisation along an isomorphism. Each candidate costs:
   `DiscreteAfter.layeredAfter`. Their axioms are `propext`,
   `Classical.choice` and `Quot.sound` (`pinned_map` needs only the first
   and last of these).
-- *Cited*: as before, that stable refinement computes counting bisimilarity
-  (#18).
+- *Proved since* (#18): stable refinement computes counting
+  bisimilarity (`countingBisimilar_iff_crRel_of_card`).
 - *Tested*: `bench/test_layered.py` checks `layered_witness` and
   `decide_layered` in `bench/ir.py` against brute-force isomorphism. It
   uses 1200 small labelled graphs from four families: random undirected
@@ -495,9 +505,12 @@ Tracked as GitHub issues with the `direction` label.
    toward the general construction (#15). Proving the CFI automorphism count
    would also turn the `IR_k` depth bound into a formal statement that CFI
    graphs leave every fixed `IR_k` (#19).
-5. **End-to-end correctness of `IR_k`.** Formalise that colour refinement
-   computes counting bisimilarity (#18), and prove the implementation's
-   polynomial cost bound in Pia (#21).
+5. **End-to-end correctness of `IR_k`.** That colour refinement computes
+   counting bisimilarity is now proved (#18,
+   `MetaGraph/ColourRefinement.lean`). Its results are now checked
+   by a proved Pia kernel (#8, `MetaGraph/KernelSpec.lean`). What remains
+   is the refinement kernel's own spec (#33) and the polynomial cost bound
+   in Pia (#21).
 6. **A larger proved class.** Done in `MetaGraph/Hanging.lean` (#20): pinned
    cores with hanging out-trees. Next is the undirected version, which needs
    orientation away from the core (#22).
