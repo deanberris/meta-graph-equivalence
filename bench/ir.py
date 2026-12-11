@@ -503,6 +503,76 @@ def mixed_iso(g1: CSR, lab1: np.ndarray, r: int, g2: CSR, lab2: np.ndarray, s: i
     return _mixed(g1, lab1, comm1, r, g2, lab2, comm2, s, 0, max_marks, stats)
 
 
+# ---- Local canonicalisation (MetaGraph/LocalCanon.lean) ----
+
+def mirror_rule(g: CSR, lab: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """A local canonicaliser: an odd label is the mirror image of the even
+    label below it (`gt x y` is `lt y x`), so its canonical form has the
+    even label and the operands reversed (`mirrorCanon`). Returns the
+    canonical position of every operand and the canonical labels."""
+    deg = np.diff(g.off.astype(np.int64))
+    src = np.repeat(np.arange(g.n), deg)
+    j = np.arange(g.adj.size) - g.off[src].astype(np.int64)
+    odd = (lab[src] & np.uint64(1)).astype(bool)
+    slot = np.where(odd, deg[src] - 1 - j, j).astype(np.uint32)
+    return slot, (lab & ~np.uint64(1)).astype(np.uint64)
+
+
+def canon_rank(g: CSR, slot: np.ndarray, clab: np.ndarray,
+               order: np.ndarray) -> tuple[CSR, np.ndarray] | None:
+    """Canonicalise and key in one pass (Pia `canon_rank`, proved within
+    3n + 3m iterations): the canonical graph and the ordered keys, or None
+    if `slot` or `order` is invalid."""
+    cadj = np.zeros(g.adj.size, dtype=np.uint32)
+    col = np.zeros(g.n, dtype=np.uint64)
+    pos = np.zeros(g.n, dtype=np.uint32)
+    ok = lib().canon_rank(*sl(g.off), *sl(g.adj), *sl(np.ascontiguousarray(slot, np.uint32)),
+                          *sl(np.ascontiguousarray(clab, np.uint64)),
+                          *sl(np.ascontiguousarray(order)), *sl(cadj), *sl(col), *sl(pos))
+    return (CSR(g.n, g.off, cadj), col) if ok else None
+
+
+def canon_rank_py(g: CSR, slot, clab, order) -> tuple[CSR, np.ndarray]:
+    """Python reference for `canon_rank` (same hash, bit for bit)."""
+    cadj = np.zeros(g.adj.size, dtype=np.uint32)
+    col = np.zeros(g.n, dtype=np.uint64)
+    for x in order.tolist():
+        lo, hi = int(g.off[x]), int(g.off[x + 1])
+        for k in range(lo, hi):
+            cadj[lo + int(slot[k])] = g.adj[k]
+        acc = 0
+        for k in range(lo, hi):
+            h = _mix((int(col[cadj[k]]) + 1) & MASK)
+            acc = _mix((_mix((acc + 0x2545F4914F6CDD1D) & MASK) + h) & MASK)
+        col[x] = _mix((_mix((int(clab[x]) + 1) & MASK) + _mix((acc + 0x9E3779B97F4A7C15) & MASK)) & MASK)
+    return CSR(g.n, g.off, cadj), col
+
+
+def local_iso(g1: CSR, lab1: np.ndarray, r: int, g2: CSR, lab2: np.ndarray, s: int,
+              rule=mirror_rule) -> np.ndarray | None:
+    """Rooted isomorphism up to a local canonicaliser `rule`, on DAGs
+    (`nfIso_iff_traversal`): one fused pass per graph (`canon_rank`), a
+    comparison of the root keys, then the certified traversal `port_iso`
+    of the canonical forms. No sorting, no ties, no search. Returns the map
+    or None."""
+    if g1.n != g2.n or g1.adj.size != g2.adj.size:
+        return None
+    out = []
+    for g, lab in ((g1, lab1), (g2, lab2)):
+        order = topo_order(g)
+        if order is None:
+            raise ValueError("local_iso needs acyclic graphs")
+        slot, clab = rule(g, np.ascontiguousarray(lab, np.uint64))
+        res = canon_rank(g, slot, clab, order)
+        if res is None:
+            raise ValueError("the rule did not give a permutation of each operand list")
+        out.append((res[0], clab, res[1]))
+    (c1, cl1, k1), (c2, cl2, k2) = out
+    if k1[r] != k2[s]:                       # the roots are not even equivalent
+        return None
+    return port_iso(c1, cl1, r, c2, cl2, s)
+
+
 def stable_py(g: CSR, init: np.ndarray, count: Count) -> tuple[np.ndarray, int]:
     """The same fixpoint driven from Python one round at a time (kept as a
     cross-check for `stable`)."""

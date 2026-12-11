@@ -28,3 +28,4 @@ import MetaGraph.MixedSearch
 import MetaGraph.Shape
 import MetaGraph.ShapeEquiv
 import MetaGraph.Twins
+import MetaGraph.LocalCanon
