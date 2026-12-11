@@ -123,3 +123,22 @@ and files it produced.
       benchmark seeds now come from a stable hash.
     → `MetaGraph/Layered.lean`, `bench/ir.py`, `bench/pia/Bisim.pia`,
     `docs/iso-in-p.md`.
+18. **Get to a point that shows the approach contributes something new.**
+    (2026-12-11)
+    - Literature check:
+      - Colour refinement's power is characterised: the graphs it
+        identifies are the amenable graphs (Arvind, Köbler, Rattan,
+        Verbitsky).
+      - McKay–Piperno canonical labelling is formalised in Isabelle
+        (Banković et al.).
+      - The existing Lean work on Weisfeiler–Leman (DeepMind formal-papers,
+        atlas-lean) proves only the invariance direction; atlas-lean
+        *states* identification as an open "wanted" item.
+    - Exhaustive check: every undirected graph on ≤ 7 nodes in the layered
+      class with k = 0 is amenable. So complexity alone is not the novelty.
+    - Proved: `iso_iff_exists_rooted` (layers measured from the
+      individualised nodes), `SimpleGraph.IsTree.rootedLayered` (every
+      undirected tree, of any cardinality, is in that class at any node),
+      and `tree_iso_iff` (tree isomorphism by one individualisation,
+      counting refinement and a local check).
+    → `MetaGraph/Rooted.lean`.
