@@ -10,6 +10,10 @@
   (a "next step", open question or conjecture to test) gets an issue with
   the `direction` label. Docs link to the issue rather than keeping their own
   to-do lists; close the issue from the commit or PR that settles it.
+- **Merge green PRs promptly.** As soon as a PR is green (its checks pass,
+  or it has none, and it is mergeable), merge it with a merge commit, not a
+  squash or rebase, so the full history of the research is preserved. Then
+  restart the working branch from the updated default branch.
 - **License:** Apache-2.0 (confirmed by the repository owner). Do not change
   it.
 - **Proofs:** `lake build` must pass with no `sorry`. Check new headline

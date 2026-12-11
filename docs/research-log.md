@@ -46,3 +46,6 @@ and files it produced.
     cover the open steps from `docs/benchmark.md`,
     `docs/recursive-meta-graphs.md` and `docs/iso-in-p.md`, and those docs
     link to them.
+11. **Merge as soon as a PR is green, to keep preserving history as
+    understanding evolves.** New `CLAUDE.md` rule: merge commits, never
+    squash. PR #2 merged under it.
