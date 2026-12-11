@@ -24,7 +24,8 @@ All three decide the greatest bisimulation inside a candidate relation `E`.
     `Bisimilar E'` loses nothing. That theorem uses no axioms;
     `bisimilar_iff_prune_labels` uses `propext` and `Quot.sound`.
 - **Proved in Pia.** Every kernel in `bench/pia/Bisim.pia` passes
-  `piac --verify`, with 278 goals proved and none failed. The goals cover
+  `piac --verify`, with 424 goals proved and none failed (the count includes
+  the `IR_k` and hanging-class kernels). The goals cover
   memory safety, absence of overflow and index bounds on *any* input. They
   do not say that the kernels compute bisimilarity, or that colour
   refinement reaches the coarsest stable partition. That rests on the
@@ -37,6 +38,17 @@ All three decide the greatest bisimulation inside a candidate relation `E`.
     E-aware cut is already exactly the answer, as the theory predicts.
   - `bench/run.py` asserts on every run that the pruned result equals the
     unpruned one. For n ≤ 250 it also checks against the Python reference.
+- **A compiler bug, and why earlier results stand.** piac
+  0.1.0+1143.2a71facb34a3 miscompiles a loop that stores `false` into a
+  `[bool]` slice. It vectorises the loop into `<N x i1>` stores, which LLVM
+  packs as bits, so a slice of 32 or more elements is only partly cleared.
+  The proofs are unaffected: they are about the source, and the bug is in
+  code generation. A two-line reproducer is in `bench/pia/repro/`.
+  Every affected reset (`renumber`, `components`, `components_sparse`,
+  `project`) was called on a freshly zeroed buffer, so the broken store
+  only wrote zeros over zeros. All earlier results stand. The bug surfaced
+  when `stable_counting` reused `renumber`'s table across rounds. Flags that
+  are reused are now stored as `u8`.
 - **Measured.** Every number below comes from one container. Times are the
   best of 3 runs, built with `piac 0.1.0+1143.2a71facb34a3` (the latest
   build) and `cc -O2`. They are indicative only.

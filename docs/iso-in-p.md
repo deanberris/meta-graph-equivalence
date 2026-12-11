@@ -230,9 +230,29 @@ falling back to VF2++.
 | `tree` (undirected random tree) | some found at n = 50, then — | k ≤ 4 up to n = 200 (18/20), then — (#22) |
 | `cfi` (coloured CFI) | k = 2–4 up to n = 100, then — | the same |
 
-Times are milliseconds to under a second. The hanging check is pure Python,
-so it is 2–7× slower on dense random graphs (0.21 s against 0.03 s at
-n = 1600) and equal on 3-regular graphs (0.76 s at n = 1600).
+Times range from milliseconds to under a second. In this run the hanging
+check was still a Python loop, so it was 2–7× slower on dense random graphs
+(0.21 s against 0.03 s at n = 1600). On 3-regular graphs the two methods
+cost the same (0.76 s at n = 1600).
+
+**Ported to Pia.** Two kernels now do this work: `stable_counting` (the
+whole refinement fixpoint in one call) and `assemblable_side` (in-degrees
+and reachability). Both pass `piac --verify` as memory safe and free of
+overflow. On 3000 random graphs they agree exactly with the Python-driven
+versions, which `bench/ir.py` keeps as `stable_py` and
+`assemblable_side_py`. Best of 3 runs at n = 1600:
+
+| case | Python-driven | Pia | speed-up |
+| --- | --- | --- | --- |
+| hanging, `gnp_half` iso / perturbed | 0.267 / 0.118 s | 0.037 / 0.037 s | 7.3× / 3.2× |
+| hanging, `gnp_sparse` iso / perturbed | 8.4 / 3.9 ms | 1.0 / 1.2 ms | 8.9× / 3.3× |
+| hanging, `outtree` iso / perturbed | 4.3 / 2.1 ms | 0.5 / 0.6 ms | 8.7× / 3.7× |
+| `IR_k` and hanging, `regular3` perturbed | 1.56 / 1.53 s | 1.00 / 1.02 s | 1.6× / 1.5× |
+| `IR_k`, `gnp_half` iso | 21 ms | 21 ms | 1.0× |
+
+After the port, the hanging check costs about the same as `IR_k`. What
+remains on non-isomorphic 3-regular pairs is algorithmic: about `n`
+candidate tuples, each refined from scratch (#25).
 
 Reading the results:
 - The new class takes in exactly the twin-heavy families that every `IR_k`

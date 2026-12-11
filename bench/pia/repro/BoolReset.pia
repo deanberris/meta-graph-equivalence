@@ -1,0 +1,8 @@
+module Repro.BoolReset : C
+
+interface C @abi(c) = sig
+  let reset : (xs : inout mutable [bool]) -> unit
+end
+
+let reset (xs : inout mutable [bool]) : unit
+= for i in 0 .. len xs do xs.[i] <- false done
