@@ -79,3 +79,13 @@ and files it produced.
     - Inclusions: `DiscreteAfter.hangingAfter` and `IsOutTree.hangingAfter`
       (with k = 1).
     → `MetaGraph/Hanging.lean`.
+15. **Measure the hanging class against `IR_k`.** (2026-12-11) 960 runs,
+    n = 50…1600.
+    - Out-trees, 3-regular cores with twin leaves, and 3-regular cores with
+      hanging out-trees need k = 0 in the new class. `IR_4` decides none of
+      them.
+    - Random graphs and 3-regular graphs are unchanged.
+    - Undirected trees and CFI stay outside both classes (#22, #19).
+    - The reference gained closed-walk and BFS-distance invariants, because
+      VF2 and VF2++ stalled on non-isomorphic 3-regular pairs.
+    → `docs/iso-in-p.md`, `bench/results/ir_results.csv`.

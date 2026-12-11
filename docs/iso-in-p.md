@@ -212,7 +212,35 @@ only absorbs twin *leaves* hanging from an `IR_k` core, not deeper pendant
 trees. Orienting edges away from the pinned core should remove this limit
 (#22).
 
-**Measurements.** Pending: the `bench/ir_run.py` comparison of the two methods (`--methods ir,hanging`) is running and will be recorded here.
+**Measurements** (`bench/ir_run.py --methods ir,hanging`, `kmax = 4`, 5
+graphs per size, each with an isomorphic and a perturbed partner; data in
+`bench/results/ir_results.csv`). Each cell gives the tuple length `k` found by
+greedy search, or "—" if none was found within `kmax`. All 614 decided pairs
+agree with the reference: permuted copies are isomorphic by construction,
+and perturbed pairs are checked by closed-walk and BFS-distance invariants,
+falling back to VF2++.
+
+| workload (n = 50 … 1600) | `IR_k` | hanging class |
+| --- | --- | --- |
+| `gnp_half`, `gnp_sparse` | k = 0 at every size | k = 0 at every size |
+| `regular3` (random 3-regular) | k = 1 (once 2) | the same |
+| `outtree` (random out-tree) | — at every size | **k = 0** at every size |
+| `regular3_twins` (0–3 twin leaves per node) | — at every size | **k = 0** at every size |
+| `regular3_trees` (out-trees on a 3-regular core) | — at every size | **k = 0** at every size |
+| `tree` (undirected random tree) | some found at n = 50, then — | k ≤ 4 up to n = 200 (18/20), then — (#22) |
+| `cfi` (coloured CFI) | k = 2–4 up to n = 100, then — | the same |
+
+Times are milliseconds to under a second. The hanging check is pure Python,
+so it is 2–7× slower on dense random graphs (0.21 s against 0.03 s at
+n = 1600) and equal on 3-regular graphs (0.76 s at n = 1600).
+
+Reading the results:
+- The new class takes in exactly the twin-heavy families that every `IR_k`
+  misses. Finite out-trees need **k = 0**: the root's subtree is strictly
+  the largest, so refinement pins the root.
+- Undirected trees show the limit stated above (#22).
+- CFI stays outside both classes, as `card_aut_le` predicts for `IR_k`.
+  Hanging trees do not help there, because every CFI node has many parents.
 
 ## Known, not formalised: the ladder above counting bisimulation
 
