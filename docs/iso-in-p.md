@@ -57,6 +57,93 @@ pass suffices. Sort the children's classes into a multiset and hash it, as
 AHU does. That gives `O(n log n)`, or `O(n)` with AHU's level-by-level
 bucketing. You do not need the general fixpoint.
 
+## Proved here: a polynomial class with a proved decision procedure (`IR_k`)
+
+`MetaGraph/IRDepth.lean` and `MetaGraph/IRBounds.lean` turn the branching
+procedure into a decision procedure for an explicit class of graphs. Every
+step of its correctness is proved.
+
+**The class.** Write `DiscreteAfter G κ as`: once the labels `κ` are applied
+and the nodes of the tuple `as` are individualised, counting refinement of
+`G` against itself relates each node only to itself. This is a property of
+`G` alone. For a fixed `k`, let `IR_k` be the class of labelled graphs that
+have such a tuple with `|as| ≤ k`. `IR_0` is the class of graphs whose
+colour refinement is already discrete.
+
+**The theorem** (`iso_iff_exists_tuple`). If `DiscreteAfter G κ₁ as`, then for
+*every* labelled `H`:
+
+    G ≅ H  ⟺  ∃ bs ∈ W^|as|,  CB inside the labels, with as individualised
+              against bs, is a bijection.
+
+`H` does not need to be in the class. For `k = 0` the condition reads
+`G ≅ H ⟺ CB is a bijection` (`iso_iff_bijectiveRel_of_discrete`).
+
+**The algorithm.** For a fixed `k` it runs in polynomial time.
+
+1. Find a witness `as` for `G`. Either try all `≤ n^k` tuples, each checked
+   by one refinement of `G`, or use greedy individualisation, which gives an
+   upper bound on the depth.
+2. Try the tuples `bs` of `H`. Only tuples that are counting-bisimilar at
+   each stage need to be tried (`iso_iff_exists_individualise`), and there
+   are at most `n^k` of them. Each costs one counting-refinement fixpoint.
+3. Answer "isomorphic" iff some `bs` makes the stable colouring of `G ⊎ H` a
+   bijection.
+
+The total is `O(n^k)` refinements. Each refinement is
+`O((n + m) log n)` with a Paige–Tarjan-style implementation (cited), or
+`O((n + m) · rounds)` with the hashing rounds used in `bench/`.
+
+**What exactly is proved and what is cited.**
+- *Proved in Lean*:
+  - the equivalence above (`iso_iff_exists_tuple`);
+  - the reduction of the pair problem to colouring one graph, `G ⊎ H`
+    (`countingBisimilar_iff_sum`);
+  - that individualising is a relabelling (`individualise_labelRel`), which
+    is what the code implements.
+- *Cited, not formalised*:
+  - the stable counting refinement of a single labelled graph computes
+    counting bisimilarity, which is the correctness of colour refinement
+    (the coarsest equitable partition);
+  - the running-time bounds.
+- *Tested*:
+  - `bench/ir.py` agrees with brute-force isomorphism on 600 small labelled
+    digraph pairs (`bench/test_ir.py`);
+  - it agrees with networkx's VF2 on every decided instance in
+    `bench/ir_run.py`.
+
+**A proved limit of the class** (`card_aut_le`). If `G` is discrete after a
+tuple of length `k`, then `|Aut(G)| ≤ n^k`. The reason is that an
+automorphism is determined by its values on the tuple
+(`Iso.toEquiv_eq_of_agree`). Hence
+
+    IR-depth(G)  ≥  log_n |Aut(G)|.
+
+Any family with super-polynomially many automorphisms leaves every fixed
+`IR_k`. Two examples:
+- Trees with many twin leaves have exponentially many automorphisms. They
+  are handled instead by the tree theorem, which needs no discreteness.
+- Coloured CFI graphs over a 3-regular base with `b` nodes have `10b` nodes
+  and `2^(b/2 + 1)` automorphisms (the cycle space of the base; cited). So
+  their depth is `Ω(n / log n)`.
+
+This is a lower bound for *this method*, not for graph isomorphism.
+Neuen–Schweitzer (2017) prove a stronger statement: an exponential lower
+bound for every individualisation–refinement algorithm, even with
+automorphism pruning.
+
+**Literature context (cited, not formalised).**
+- Almost all graphs are in `IR_0`. For `G(n, 1/2)`, colour refinement is
+  discrete with high probability (Babai–Erdős–Selkow 1980), which gives
+  linear average-case canonical labelling.
+- Random regular graphs defeat `IR_0`, because colour refinement cannot
+  split a regular graph, but they are typically handled after
+  individualising very few vertices (Kučera 1987 gives linear average time
+  for regular graphs).
+- So, as expected, `IR_k` is a known polynomial class. What is new here is
+  the machine-checked decision procedure and the proved depth lower bound in
+  the meta-graph framework.
+
 ## Known, not formalised: the ladder above counting bisimulation
 
 Counting bisimulation looks at one pair of nodes at a time. The natural
@@ -106,8 +193,12 @@ branching or higher dimension, is necessary.
 ## Where this leaves the approach
 
 * **Upper bound, proved:** the meta-graph fixpoint decides isomorphism in
-  polynomial time on rooted trees, and on any instance where refinement is
-  discrete. Each branching step is sound and complete.
+  polynomial time on rooted trees, and on the class `IR_k` for every fixed
+  `k` (`iso_iff_exists_tuple`, with `n^k` refinements). Each branching step
+  is sound and complete.
+* **Lower bound for the method, proved:** IR-depth ≥ `log_n |Aut(G)|`
+  (`card_aut_le`). With the cited CFI automorphism count, the depth on CFI
+  graphs grows like `n / log n`.
 * **Upper bound, by the literature:** lifting the meta-graph to `k`-tuples
   captures every class identified by k-WL. That includes bounded treewidth,
   planar graphs and minor-closed classes.
@@ -129,4 +220,12 @@ Tracked as GitHub issues with the `direction` label.
    formal framework for the table above (#14).
 4. **A formal CFI instance at k = 1.** We already have a 1-regular example.
    The next step is a 3-regular pair that 1-WL cannot separate, as a step
-   toward the general construction (#15).
+   toward the general construction (#15). Proving the CFI automorphism count
+   would also turn the `IR_k` depth bound into a formal statement that CFI
+   graphs leave every fixed `IR_k` (#19).
+5. **End-to-end correctness of `IR_k`.** Formalise that colour refinement
+   computes counting bisimilarity (#18), and prove the implementation's
+   polynomial cost bound in Pia (#21).
+6. **A larger proved class.** Combine twin and sibling reduction, as on trees,
+   with individualisation, giving a class that contains both `IR_k` and
+   rooted trees (#20).
