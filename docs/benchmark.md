@@ -43,7 +43,8 @@ All three decide the greatest bisimulation inside a candidate relation `E`.
   `[bool]` slice. It vectorises the loop into `<N x i1>` stores, which LLVM
   packs as bits, so a slice of 32 or more elements is only partly cleared.
   The proofs are unaffected: they are about the source, and the bug is in
-  code generation. A two-line reproducer is in `bench/pia/repro/`.
+  code generation. A two-line reproducer is in `bench/pia/repro/`; reported
+  upstream as pia-language/pia-lang#1263 (P0 for 0.2.0).
   Every affected reset (`renumber`, `components`, `components_sparse`,
   `project`) was called on a freshly zeroed buffer, so the broken store
   only wrote zeros over zeros. All earlier results stand. The bug surfaced

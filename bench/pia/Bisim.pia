@@ -437,7 +437,7 @@ let refine_signatures (n : u32) (off : [u32]) (adj : [u32]) (blk : [u32])
     `used` holds 0/1 flags as `u8`, not `bool`: piac 0.1.0+1143 vectorises a
     loop that stores `false` into a `[bool]` as `<N x i1>` stores, which LLVM
     packs as bits, so only part of the slice is cleared (see
-    `bench/pia/README.md`).
+    `bench/pia/repro/`, pia-language/pia-lang#1263).
     Returns the number of blocks; `stats.[0]` gets the work. *)
 let renumber (sgn : [u64]) (keys : inout mutable [u64]) (ids : inout mutable [u32])
     (used : inout mutable [u8]) (blk : inout mutable [u32])

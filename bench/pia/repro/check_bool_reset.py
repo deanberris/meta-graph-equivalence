@@ -6,6 +6,8 @@ zeroinitializer` (and `<32 x i1>`). LLVM packs an `<N x i1>` vector store as
 N bits, so each store clears N/8 bytes while the loop advances N one-byte
 elements. Slices of 32 or more elements are left partly set.
 
+Reported upstream as pia-language/pia-lang#1263.
+
 Run from this directory: python3 check_bool_reset.py
 """
 
