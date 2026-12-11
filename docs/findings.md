@@ -68,6 +68,30 @@ them is not forced. For mixed graphs:
   `deg + indeg` iterations) implement the tie finder and the twin test.
   Each agrees with a Python reference on every tested input.
 
+### Local canonicalisation: the case with no search at all
+
+If each instruction is put in canonical form by looking only at the
+instruction itself (a fixed traversal of its fields, as in `gt x y` to
+`lt y x`), and E is "equal canonical forms", then:
+
+- **Proved** (`MetaGraph/LocalCanon.lean`): isomorphism up to E is exactly
+  port isomorphism of the canonicalised graphs (`nfIso_iff_portIso`), which
+  is one traversal (`nfIso_iff_traversal`). Ties cannot occur, because
+  every operand has a fixed position. The canonicaliser must not look at
+  which nodes the operands are (`Canonicaliser.natural`); that is the whole
+  condition.
+- **Verified**: the kernel `canon_rank` canonicalises and computes the
+  ordered keys in one pass, within `3n + 3m` loop iterations. It rejects a
+  rule that does not permute each operand list.
+- **Measured** (`bench/test_local.py`): 2000 small pairs agree with brute
+  force; the kernel matches its Python reference bit for bit; at 10⁶
+  nodes the fused pass takes about 0.17 s and the whole check, both graphs
+  and the certified traversal included, about 0.75 s.
+
+A local canonicaliser cannot order the operands of a commutative
+instruction, since that depends on the operands. That case still needs
+value numbers (section 2 above).
+
 ## 3. Does this partition the graphs with polynomial-time isomorphism?
 
 Short answer: **no, not as a partition. It gives a ladder**, with a

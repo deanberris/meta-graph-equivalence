@@ -374,3 +374,16 @@ and files it produced.
     - Polynomial-time question: a ladder, not a partition.
     → `docs/findings.md`.
     - New direction: #53.
+31. **Canonicalisation by local fields: prove it and add the fused Pia
+    kernel.** (2026-12-11)
+    - Proved: with a canonicaliser that looks only at the instruction,
+      isomorphism up to E is port isomorphism of the canonical forms
+      (`nfIso_iff_portIso`), hence one traversal (`nfIso_iff_traversal`);
+      the shape is regular (`nfShape_regular`); example `mirrorCanon`.
+    → `MetaGraph/LocalCanon.lean`.
+    - Pia kernel `canon_rank` (helpers `place_slice`, `key_slice`): cost
+      bound `3n + 3m`; 1153 goals prove. Splitting both inner loops into
+      helpers was needed for the cost goal.
+    - `ir.local_iso`, with Python reference `canon_rank_py`.
+    - `bench/test_local.py`: 2000 pairs agree with brute force; fused
+      pass 0.17 s and whole check 0.75 s at 10⁶ nodes.

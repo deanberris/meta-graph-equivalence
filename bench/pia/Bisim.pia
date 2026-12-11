@@ -93,6 +93,9 @@ interface C @abi(c) = sig
     -> (comm : [u8]) -> (lab : [u64]) -> (x : u32) -> (y : u32) -> bool
   let refine_mixed_round : (off : [u32]) -> (adj : [u32]) -> (comm : [u8]) -> (init : [u64])
     -> (cin : [u64]) -> (cout : inout mutable [u64]) -> bool
+  let canon_rank : (off : [u32]) -> (adj : [u32]) -> (slot : [u32]) -> (clab : [u64])
+    -> (order : [u32]) -> (cadj : inout mutable [u32]) -> (col : inout mutable [u64])
+    -> (pos : inout mutable [u32]) -> bool
 end
 
 (** The cell of pair `(a, b)` in a dense `n1 * n2` relation. *)
@@ -1682,6 +1685,94 @@ let refine_mixed_round (off : [u32]) (adj : [u32]) (comm : [u8]) (init : [u64])
         done;
         used <- used + (hi - lo);
         cout.[x] <- mix (wadd (mix (wadd init.[x] 1)) (mix (wadd acc 0x9E3779B97F4A7C15))))
+      else ok <- false
+    done;
+    ok)
+
+(* ---- Local canonicalisation fused with keying (MetaGraph/LocalCanon.lean) ---- *)
+
+(** Put each operand of one node at its canonical position; false if two
+    operands claim one position or a position is out of range. *)
+let place_slice (adj : [u32]) (slot : [u32]) (cadj : inout mutable [u32])
+    (lo : usize) (hi : usize) : bool
+  requires lo <= hi && hi <= len adj && len slot = len adj && len cadj = len adj
+  costs iterations <= hi - lo
+=
+  let ok : mutable bool = true in
+  for k in lo .. hi
+    invariant spent iterations <= k - lo
+  do
+    let p = slot.[k] in
+    if p < hi - lo then (
+      if cadj.[lo + p] = max u32 then cadj.[lo + p] <- adj.[k] else ok <- false)
+    else ok <- false
+  done;
+  ok
+
+(** The ordered key of node x from its canonical operands `cadj.[lo .. hi]`,
+    all of which must come earlier than position i in the order. *)
+let key_slice (cadj : [u32]) (col : inout mutable [u64]) (pos : [u32]) (lab : u64)
+    (x : usize) (lo : usize) (hi : usize) (i : usize) : bool
+  requires lo <= hi && hi <= len cadj && x < len col && len pos = len col
+  costs iterations <= hi - lo
+=
+  let n = len col in
+  let ok : mutable bool = true in
+  let acc : mutable u64 = 0 in
+  for k in lo .. hi
+    invariant spent iterations <= k - lo
+  do
+    let y = cadj.[k] in
+    if y < n then (
+      if pos.[y] < i then
+        acc <- mix (wadd (mix (wadd acc 0x2545F4914F6CDD1D)) (mix (wadd col.[y] 1)))
+      else ok <- false)
+    else ok <- false
+  done;
+  col.[x] <- mix (wadd (mix (wadd lab 1)) (mix (wadd acc 0x9E3779B97F4A7C15)));
+  ok
+
+(** Canonicalise and key in one pass. The caller's local canonicaliser gives
+    each node its canonical label `clab` and each operand its canonical
+    position `slot.[k]` within its node (a fixed traversal of the
+    instruction's fields; it must not depend on which nodes the operands
+    are). The kernel writes the canonical operand lists to `cadj` and, in
+    the sinks-first `order`, the ordered key of each node to `col`: a hash
+    of the canonical label and the operands' keys in canonical order (the
+    same hash as `rank_colours_mixed` at an ordered node). It returns false
+    unless `slot` is a permutation within every node and `order` is a valid
+    sinks-first order. By `nfIso_iff_portIso`, isomorphism up to the
+    canonicaliser's equivalence is port isomorphism of (`cadj`, `clab`).
+    Proved: at most 3n + 3m loop iterations on any input. *)
+let canon_rank (off : [u32]) (adj : [u32]) (slot : [u32]) (clab : [u64]) (order : [u32])
+    (cadj : inout mutable [u32]) (col : inout mutable [u64]) (pos : inout mutable [u32]) : bool
+  costs iterations <= 3 * len col + 3 * len adj
+=
+  let n = len col in
+  if n >= max u32 || len pos <> n || len order <> n || len clab <> n || len off <> n + 1
+     || len slot <> len adj || len cadj <> len adj then false
+  else (
+    for x in 0 .. n invariant spent iterations <= x do pos.[x] <- max u32 done;
+    for k in 0 .. len adj invariant spent iterations <= n + k do cadj.[k] <- max u32 done;
+    let ok : mutable bool = true in
+    for i in 0 .. n invariant spent iterations <= n + len adj + i do
+      let x = order.[i] in
+      if x < n && pos.[x] = max u32 then pos.[x] <- i else ok <- false
+    done;
+    let used : mutable usize = 0 in
+    for i in 0 .. n
+      invariant used <= len adj
+      invariant spent iterations <= 2 * n + len adj + i + 2 * used
+    do
+      let x = order.[i] in
+      if ok && x < n then (
+        let lo = off.[x] in
+        let hi = off.[x + 1] in
+        if lo <= hi && hi <= len adj && hi - lo <= len adj - used then (
+          if place_slice adj slot cadj lo hi then () else ok <- false;
+          if key_slice cadj col pos clab.[x] x lo hi i then () else ok <- false;
+          used <- used + (hi - lo))
+        else ok <- false)
       else ok <- false
     done;
     ok)
