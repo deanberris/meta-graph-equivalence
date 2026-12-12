@@ -35,3 +35,5 @@ import MetaGraph.PortedUsers
 import MetaGraph.Rename
 import MetaGraph.Alloc
 import MetaGraph.AllocLoops
+import MetaGraph.Reorder
+import MetaGraph.SCC

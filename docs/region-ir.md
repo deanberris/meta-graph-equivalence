@@ -121,6 +121,30 @@ new `rank_users_ported` (at most 2n + m loop iterations) and
   arbitrary function of the nodes emitted so far and the region's entry,
   which is what `regions.py` computes.
 
+- `reorder_giso`, `reorder_keys_multiset` (`MetaGraph/Reorder.lean`):
+  instructions that do not depend on each other may be emitted in either
+  order. Two instructions are independent when neither writes a location
+  the other reads or writes. Swapping adjacent independent instructions,
+  any number of times, gives an isomorphic graph, by an explicit
+  permutation of node numbers; and when each node is labelled with the
+  term it computes, both graphs have the same labels with the same
+  multiplicities, so listing the nodes in canonical label order gives one
+  sequence for both. Straight-line code, locations may be reused.
+  `bench/test_reorder.py`: on 400 allocated programs, 40,976 such swaps
+  and a random topological order of each dependency graph all compare as
+  isomorphic; swapping one dependent pair is told apart in 399 of 399.
+  Not proved: that every topological order is a run of adjacent swaps (the
+  standard fact about traces), and the same for loops and groups (#68).
+
+- Graphs with cycles (`MetaGraph/SCC.lean`). An isomorphism carries
+  strongly connected components onto components, so isomorphic graphs
+  have isomorphic condensations, and the condensation is acyclic: the
+  acyclic methods apply to it first. A bisimulation matches paths, and a
+  map that is a bisimulation sends each component into one component;
+  components may merge. A bisimulation that is not a map need not keep
+  components (a self-loop against an infinite path; remark, not
+  formalised). No kernel uses this yet (#68).
+
 Not proved:
 
 - The translation in `regions.py` itself. It is plain Python, and the Lean
