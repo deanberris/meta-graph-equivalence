@@ -513,3 +513,20 @@ and files it produced.
       the Lean model does (same behaviour).
     - Not covered: groups, the iteration register, external inputs, the
       converse, and a proof that the Lean model is `regions.graph`.
+39. **Show that reordering non-dependent instructions gives an isomorphic
+    meta-graph with canonical node labels, and that strongly connected
+    component reductions keep isomorphism or equivalence.** (2026-12-12)
+    - Proved: swapping adjacent independent instructions, repeatedly,
+      gives an isomorphic graph (`reorder_giso`) with the same multiset
+      of canonical labels (`reorder_keys_multiset`).
+    → `MetaGraph/Reorder.lean`.
+    - Proved: isomorphisms carry components onto components and induce an
+      isomorphism of condensations; the condensation is acyclic;
+      bisimulations match paths; a functional bisimulation maps each
+      component into one component.
+    → `MetaGraph/SCC.lean`.
+    - Axioms: propext, Quot.sound, Classical.choice.
+    - `bench/test_reorder.py`: 40,976 swaps and 400 random topological
+      orders all isomorphic; 399 of 399 dependent swaps told apart.
+    - Not proved: every topological order is a run of swaps; loops and
+      groups; any use of components in the kernels. → #68.
