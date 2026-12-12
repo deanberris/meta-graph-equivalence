@@ -17,8 +17,9 @@ With loops and groups (`reorder_graphN`, MetaGraph/ReorderRegions.lean):
 
 4. random swaps of adjacent independent instructions at any nesting depth:
    "iso". This is what the theorem covers.
-5. random swaps of adjacent independent siblings where one or both are a
-   whole loop: "iso". Tested only; the theorem does not cover it.
+5. random swaps of adjacent independent siblings where one is a whole
+   loop and the other an instruction: "iso". The theorem covers this too
+   (`Reorder.move`). Where both are loops: "iso", tested only.
 6. runs of mutually independent adjacent siblings wrapped in a group, and
    the same group with its members shuffled: "iso".
 """
@@ -86,7 +87,8 @@ def swap_nested(rng, prog, tries, stats):
             continue
         k = int(rng.integers(0, len(b) - 1))
         if indep_any(b[k], b[k + 1]):
-            kind = "loop" if "loop" in (b[k][0], b[k + 1][0]) else "instr"
+            n = (b[k][0] == "loop") + (b[k + 1][0] == "loop")
+            kind = ("instr", "loop", "loops")[n]
             if kind in stats["allow"]:
                 b[k], b[k + 1] = b[k + 1], b[k]
                 stats[kind] += 1
@@ -127,8 +129,8 @@ def nested():
     import test_alloc_loops as AL
     rng = np.random.default_rng(593)
     trials = 300
-    stats_i = {"allow": {"instr"}, "instr": 0, "loop": 0}
-    stats_l = {"allow": {"instr", "loop"}, "instr": 0, "loop": 0}
+    stats_i = {"allow": {"instr"}, "instr": 0, "loop": 0, "loops": 0}
+    stats_l = {"allow": {"instr", "loop", "loops"}, "instr": 0, "loop": 0, "loops": 0}
     groups = 0
     for t in range(trials):
         vals, nval = AL.gen(rng, int(rng.integers(5, 80)))
@@ -148,8 +150,9 @@ def nested():
         assert verdict(g1, g2) == "iso", ("group", t)
     print(f"{trials} programs with loops: {stats_i['instr']} swaps of adjacent independent "
           f"instructions at any depth, all iso")
-    print(f"the same with whole loops allowed: {stats_l['instr']} instruction swaps and "
-          f"{stats_l['loop']} swaps with a loop, all iso (tested, not proved)")
+    print(f"the same with whole loops allowed: {stats_l['instr']} instruction swaps, "
+          f"{stats_l['loop']} moves of an instruction across a loop and {stats_l['loops']} "
+          f"swaps of two loops (tested, not proved), all iso")
     print(f"{groups} top-level groups, and more inside loops, with members shuffled: all iso")
 
 

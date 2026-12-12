@@ -554,7 +554,12 @@ and files it produced.
       graph equal (`reorder_graphN`). Axioms: the standard three.
     → `MetaGraph/ReorderRegions.lean`.
     - `bench/test_reorder.py`: 39,985 swaps inside loops, 1279 shuffled
-      groups, and 2762 swaps of a whole loop with a neighbour, all
-      isomorphic.
-    - Not proved: whole-region swaps; the named translation against the
-      numbered one; every topological order is a run of swaps. → #68.
+      groups, 2756 moves of an instruction across a loop and 6 swaps of
+      two loops, all isomorphic.
+    - Second step, proved: an instruction moves across a whole block of
+      loops and groups whose instructions are independent of it
+      (`runN_move`, with `instrStep_comm2` across stacks and
+      `closeStep_comm`); `Reorder` now includes it.
+    - Not proved: swapping two whole regions with each other; the named
+      translation against the numbered one; every topological order is a
+      run of swaps. → #68.

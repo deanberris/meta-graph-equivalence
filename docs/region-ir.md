@@ -140,19 +140,26 @@ new `rank_users_ported` (at most 2n + m loop iterations) and
   loops and groups. In a numbered graph a swap inside a loop body also
   moves the carry and latch nodes, so here a node is named after what
   produced it: the instruction, the region it opens or closes, or the
-  carried location of a loop. A graph is a multiset of named nodes, and
-  swapping adjacent independent instructions, at any nesting depth or
-  among the members of a group, leaves that multiset equal. A group is a
-  region without carries. A region's exit node takes its operands from a
-  function of the multiset of the region's nodes, so the order its members
-  were emitted in cannot matter: this is the commutative exit node, built
-  into the type. `bench/test_reorder.py`, on 300 allocated programs with
-  loops: 39,985 such swaps all compare as isomorphic, and so do 1279
-  top-level groups (and more inside loops) against the same groups with
-  members shuffled. Not proved (#68): swapping a whole loop or group with
-  an independent neighbour (2762 such swaps tested, all isomorphic), and
-  that the named translation and the numbered one of `AllocLoops.lean`
-  give the same graph up to naming; they are separate definitions.
+  carried location of a loop. A graph is a multiset of named nodes. Two
+  kinds of reordering leave that multiset equal:
+  1. swapping adjacent independent instructions, at any nesting depth or
+     among the members of a group (`instrStep_comm`);
+  2. moving an instruction across a whole block of loops and groups whose
+     instructions are all independent of it (`runN_move`).
+
+  A group is a region without carries. A region's exit node takes its
+  operands from a function of the multiset of the region's nodes, so the
+  order its members were emitted in cannot matter: this is the commutative
+  exit node, built into the type. `bench/test_reorder.py`, on 300
+  allocated programs with loops: 39,985 swaps of the first kind and 2756
+  moves of the second all compare as isomorphic, and so do 1279 top-level
+  groups (and more inside loops) against the same groups with members
+  shuffled. Not proved (#68): swapping two whole regions with each other,
+  such as two independent loops or two group members that are loops (6
+  such swaps tested, all isomorphic; the group shuffles include some);
+  and that the named translation and the numbered one of
+  `AllocLoops.lean` give the same graph up to naming. They are separate
+  definitions.
 
 - Graphs with cycles (`MetaGraph/SCC.lean`). An isomorphism carries
   strongly connected components onto components, so isomorphic graphs
