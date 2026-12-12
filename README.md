@@ -9,6 +9,47 @@ Given digraphs `G : Digraph V`, `H : Digraph W` and an *equivalence function*
 `E : V → W → Prop`, the **meta-graph** has nodes `V × W` and an edge
 `(a,b) ⟶ (a',b')` iff `E a b ∧ G.Adj a a' ∧ H.Adj b b'`.
 
+## Results at a glance
+
+**Proved in Lean 4 with Mathlib** (no `sorry`; headline theorems use only
+`propext`, `Quot.sound` and `Classical.choice`):
+
+- **Isomorphism is bisimulation plus a bijection**, for any equivalence
+  function `E` (`iso_iff_bisim_bijective`). Dropping the bijection breaks it
+  (`bijection_cannot_be_dropped`).
+- **Colour refinement computes counting bisimilarity**, including the
+  kernel's stopping rule (`countingBisimilar_iff_crRel_of_card`).
+- **Completeness of colour refinement** on explicit classes: graphs discrete
+  after `k` individualisations (`iso_iff_exists_tuple`), rooted and
+  undirected trees of any size (`tree_iso_iff`), trees hanging from a pinned
+  core (`iso_iff_exists_assemblable`, `iso_iff_exists_layered`), and an
+  amenability result (`identified_of_layeredAfter`).
+- **The compiler setting**: after value numbering, isomorphism is
+  bisimilarity of the roots (`gvn_iso_iff_root_bisimilar`); on DAGs one pass
+  from the sinks decides it (`countingBisimilar_iff_countSig`); with ordered,
+  commutative or mixed operands it is one traversal (`portIso_iff`,
+  `mixedIso_iff_canon`, `nfIso_iff_traversal`).
+
+**Proved in Pia**: every kernel in `bench/pia/Bisim.pia` is memory safe and
+overflow free on any input, with linear cost bounds (1304 goals). Kernel
+results are checked at run time by proved checkers whose contracts the Lean
+files `KernelSpec`, `PortSpec` and `RoundSpec` connect to the theorems.
+
+**Measured** (`docs/region-ir.md`, `docs/benchmark.md`): on a generic region
+IR, BERT-base (1,773 instructions) and BERT-large (4,497) emitted by two
+compilers with different register allocation, spelling and group order
+match as isomorphic in one key pass, in 12 ms and 28 ms; a
+64,041-instruction scale-up takes 0.43 s. The decision procedures agree
+with brute force and with VF2++ (1,230 pairs, n ≤ 1600, no disagreements).
+
+**Not proved**: the program-to-graph translation in `bench/regions.py` is
+plain Python; only its renaming step is proved, for straight-line code
+(`translate_rename`). Mismatch multiplicities, the fallback sort for
+commutative nodes wider than 64 operands, and a direct spec of the one-call
+refinement kernel are open (#56, #59). Polynomial time for these classes is
+classical and not claimed as new; see `docs/contribution.md` and
+`docs/related-work.md`.
+
 ## Results (all machine-checked)
 
 | File | Statement |
