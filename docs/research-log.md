@@ -530,3 +530,12 @@ and files it produced.
       orders all isomorphic; 399 of 399 dependent swaps told apart.
     - Not proved: every topological order is a run of swaps; loops and
       groups; any use of components in the kernels. → #68.
+40. **Go-public checklist: licence, history wording, region IR wording,
+    CI for the Lean proofs, how to get piac.** (2026-12-12)
+    - Added `.github/workflows/lean.yml` (`lake build`, a grep for
+      `sorry`, and `scripts/Axioms.lean`, which checks the axioms of all
+      1416 declarations of the library).
+    - README: how to build `piac` and rerun the Pia proofs; a licence
+      section; goal count corrected to 1451.
+    - Report only, no change: wording in history and whether it needs
+      rewriting is the owner's decision.
