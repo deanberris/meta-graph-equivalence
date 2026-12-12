@@ -31,7 +31,7 @@ Given digraphs `G : Digraph V`, `H : Digraph W` and an *equivalence function*
   `mixedIso_iff_canon`, `nfIso_iff_traversal`).
 
 **Proved in Pia**: every kernel in `bench/pia/Bisim.pia` is memory safe and
-overflow free on any input, with linear cost bounds (1304 goals). Kernel
+overflow free on any input, with linear cost bounds (1451 goals). Kernel
 results are checked at run time by proved checkers whose contracts the Lean
 files `KernelSpec`, `PortSpec` and `RoundSpec` connect to the theorems.
 
@@ -107,4 +107,36 @@ matching is a bijection. The choice of `E` does not separate the two notions.
 ```sh
 lake exe cache get   # download prebuilt Mathlib
 lake build
+lake env lean scripts/Axioms.lean   # every declaration: no sorry, standard axioms only
 ```
+
+The toolchain is pinned in `lean-toolchain` and Mathlib in `lakefile.toml`;
+[elan](https://github.com/leanprover/elan) installs both. The workflow in
+`.github/workflows/lean.yml` runs the same three steps.
+
+## Rerunning the Pia proofs and the benchmarks
+
+The kernels in `bench/pia/Bisim.pia` are written in
+[Pia](https://github.com/pia-language/pia-lang), whose compiler `piac`
+proves a program before compiling it. To get `piac`, clone that repository
+and build it with Bazel as its
+[getting-started page](https://github.com/pia-language/pia-lang/blob/main/docs/getting-started.md)
+describes (`bazel build //tools/piac`; the first build compiles parts of
+LLVM and takes a while), then put `piac` on your `PATH`.
+
+```sh
+piac --verify bench/pia/Bisim.pia        # prove every kernel; ends with "N proved, 0 failed"
+python3 bench/test_regions.py            # the tests build the shared library on first use
+python3 bench/run.py --mode eaware       # a benchmark; see docs/benchmark.md
+```
+
+The Python side needs `numpy` and a C compiler (`cc`) to link the library.
+Pia is still changing: the results here were last proved with
+`piac 0.1.0+1177.f2b669baea70`, and a later build may need small changes
+to the source. `docs/benchmark.md` records which build measured what.
+
+## License
+
+Apache-2.0; see [LICENSE](LICENSE). The Lean dependencies (Mathlib and the
+packages it brings in) are fetched by Lake and are not part of this
+repository; they are under Apache-2.0, except `lean4-cli`, which is MIT.
