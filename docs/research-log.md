@@ -490,3 +490,26 @@ and files it produced.
       harmless the other 72; 14 ms for 10⁶ instructions.
     - Not covered: loops and groups in the Lean model; the converse
       (equal graphs imply the programs differ only by allocation).
+38. **Continue with loops encoded the way we have it.** (2026-12-12)
+    - Lean model of the translation with loops: flat tokens, a stack of
+      open regions, entry and exit nodes, `carry` at the first read of a
+      location the body writes, `latch` at the loop end.
+    - Proved: under `ValidL` (reads see the value their location holds;
+      a loop-invariant value's location is not written in the loop;
+      carried values are in place at the loop end) the allocated program
+      has the same graph (`run_alloc`, `translateL_alloc`); two valid
+      allocations give equal graphs (`translateL_two_allocs`). Axioms:
+      propext, Quot.sound.
+    → `MetaGraph/AllocLoops.lean`.
+    - Pia kernel `check_alloc_loops` (helpers `push_exposed`,
+      `close_loop`): memory safety and cost bound proved; 1451 goals
+      prove. That it decides `ValidL` is tested, not proved.
+    - `bench/test_alloc_loops.py`: 1000 programs, 5510 loops; allocators
+      that respect loops give equal graphs; without the loop rule 1693
+      of 2000 are rejected, all with a different graph; 3286 valid
+      random merges all give equal graphs and none of the 4714 invalid
+      ones does; 39 ms for 1.27 million tokens.
+    - `regions.py`: the loop exit now copies the body's definitions as
+      the Lean model does (same behaviour).
+    - Not covered: groups, the iteration register, external inputs, the
+      converse, and a proof that the Lean model is `regions.graph`.

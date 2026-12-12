@@ -101,6 +101,11 @@ interface C @abi(c) = sig
     -> (fin : inout mutable [u8]) -> bool
   let check_alloc : (soff : [u32]) -> (srcs : [u32]) -> (dst : [u32]) -> (alloc : [u32])
     -> (holder : inout mutable [u32]) -> bool
+  let check_alloc_loops : (kind : [u32]) -> (soff : [u32]) -> (srcs : [u32]) -> (dst : [u32])
+    -> (alloc : [u32]) -> (holder : inout mutable [u32]) -> (wposl : inout mutable [u32])
+    -> (wposv : inout mutable [u32]) -> (fbeg : inout mutable [u32])
+    -> (fstart : inout mutable [u32]) -> (ev : inout mutable [u32])
+    -> (ed : inout mutable [u32]) -> (budget : u32) -> bool
   let check_fn : (key : [u64]) -> (blk : [u32]) -> (ord : [u32]) -> (inv : [u32]) -> bool
   let check_round : (off : [u32]) -> (adj : [u32]) -> (blk : [u32]) -> (sgn : [u64])
     -> (nblk : [u32]) -> (ord : [u32]) -> (inv : [u32]) -> bool
@@ -2042,3 +2047,172 @@ let check_alloc (soff : [u32]) (srcs : [u32]) (dst : [u32]) (alloc : [u32])
       else ok <- false
     done;
     ok)
+
+(** The sources `srcs.[lo .. hi]` of one instruction, for `check_alloc_loops`:
+    is each the value its location holds, and, inside a loop that opened at
+    stamp `b`, record each source last written before the loop as exposed
+    (value, stamp of its last write). Returns the new number of entries. *)
+let push_exposed (srcs : [u32]) (alloc : [u32]) (holder : [u32]) (wposv : [u32])
+    (ev : inout mutable [u32]) (ed : inout mutable [u32]) (cnt : usize) (b : u32)
+    (inloop : bool) (lo : usize) (hi : usize) : (ok : bool, m : usize)
+  requires lo <= hi && hi <= len srcs
+  requires cnt <= len ev && len ed = len ev
+  ensures len ev = old (len ev) && len ed = old (len ed)
+  ensures cnt <= m && m <= len ev
+  costs iterations <= hi - lo
+=
+  let cap = len ev in
+  let good : mutable bool = true in
+  let top : mutable usize = cnt in
+  for k in lo .. hi
+    invariant len ev = cap && len ed = cap
+    invariant cnt <= top && top <= cap
+    invariant spent iterations <= k - lo
+  do
+    let v = srcs.[k] in
+    if v < len alloc && alloc.[v] < len holder && holder.[alloc.[v]] = v && v < len wposv then (
+      if inloop && wposv.[v] < b then (
+        if top < cap then (
+          ev.[top] <- v;
+          ed.[top] <- wposv.[v];
+          top <- top + 1)
+        else good <- false)
+      else ())
+    else good <- false
+  done;
+  (good, top)
+
+(** The end of a loop that opened at stamp `b`, for `check_alloc_loops`: the
+    exposed entries `s .. cnt` are checked (a value the body writes must be
+    back in its location; the location of a value the body never writes must
+    not be written by the body), and those last written before the enclosing
+    loop opened (stamp `pb`, 0 when there is none) are kept for it. Returns
+    the new number of entries. *)
+let close_loop (alloc : [u32]) (holder : [u32]) (wposv : [u32]) (wposl : [u32])
+    (ev : inout mutable [u32]) (ed : inout mutable [u32]) (s : usize) (cnt : usize)
+    (b : u32) (pb : u32) : (ok : bool, m : usize)
+  requires s <= cnt && cnt <= len ev && len ed = len ev
+  ensures len ev = old (len ev) && len ed = old (len ed)
+  ensures s <= m && m <= cnt
+  costs iterations <= cnt - s
+=
+  let cap = len ev in
+  let good : mutable bool = true in
+  let keep : mutable usize = s in
+  for j in s .. cnt
+    invariant len ev = cap && len ed = cap
+    invariant s <= keep && keep <= j
+    invariant spent iterations <= j - s
+  do
+    let v = ev.[j] in
+    let dp = ed.[j] in
+    if v < len alloc && alloc.[v] < len holder && alloc.[v] < len wposl && v < len wposv then (
+      if wposv.[v] > b then (if holder.[alloc.[v]] = v then () else good <- false)
+      else (if wposl.[alloc.[v]] < b then () else good <- false);
+      if dp < pb then (
+        ev.[keep] <- v;
+        ed.[keep] <- dp;
+        keep <- keep + 1)
+      else ())
+    else good <- false
+  done;
+  (good, keep)
+
+(** Is the allocation `alloc` (value to location) valid for a program with
+    loops (issue #59)? Token `k` is an instruction (`kind.[k] = 0`, reading
+    the values `srcs.[soff.[k] .. soff.[k + 1]]` and writing `dst.[k]`), a
+    loop begin (1) or a loop end (2). Accepted only when
+
+    1. every source read is the value its location holds at that point;
+    2. a loop body that reads a value it has not written, and never writes
+       it, does not write that value's location either;
+    3. at each loop end, every value the body read before writing it, and
+       writes, is in its location.
+
+    These are the conditions of `ValidL` (MetaGraph/AllocLoops.lean), under
+    which the allocated program has the same graph (`translateL_alloc`);
+    that this kernel decides them is tested against a direct reference
+    (bench/test_alloc_loops.py), not proved. Unbalanced markers are
+    rejected. The scratch buffers: `holder`, `wposl` per location; `wposv`
+    per value; `fbeg`, `fstart` per open loop (their length bounds the
+    nesting depth); `ev`, `ed` for exposed reads. A read is looked at again
+    at the end of each loop it is exposed in; `budget` bounds those steps
+    (reads times depth always suffices). Proved: memory safety and at most
+    `2 * len holder + len wposv + len kind + len srcs + budget` loop
+    iterations. *)
+let check_alloc_loops (kind : [u32]) (soff : [u32]) (srcs : [u32]) (dst : [u32])
+    (alloc : [u32]) (holder : inout mutable [u32]) (wposl : inout mutable [u32])
+    (wposv : inout mutable [u32]) (fbeg : inout mutable [u32])
+    (fstart : inout mutable [u32]) (ev : inout mutable [u32]) (ed : inout mutable [u32])
+    (budget : u32) : bool
+  costs iterations <= len holder + len holder + len wposv + len kind + len srcs + budget
+=
+  let n = len kind in
+  let nl = len holder in
+  let nv = len wposv in
+  let cap = len ev in
+  let maxd = len fbeg in
+  if n >= max u32 || len soff <> n + 1 || len dst <> n || len wposl <> nl
+     || len fstart <> maxd || len ed <> cap || cap >= max u32 then false
+  else (
+    for l in 0 .. nl
+      invariant len holder = nl && len wposl = nl
+      invariant spent iterations <= l
+    do holder.[l] <- max u32 done;
+    for l in 0 .. nl
+      invariant len holder = nl && len wposl = nl
+      invariant spent iterations <= nl + l
+    do wposl.[l] <- 0 done;
+    for l in 0 .. nv
+      invariant len wposv = nv
+      invariant spent iterations <= nl + nl + l
+    do wposv.[l] <- 0 done;
+    let ok : mutable bool = true in
+    let used : mutable usize = 0 in
+    let steps : mutable usize = 0 in
+    let depth : mutable usize = 0 in
+    let cnt : mutable usize = 0 in
+    for k in 0 .. n
+      invariant len holder = nl && len wposl = nl && len wposv = nv
+      invariant len fbeg = maxd && len fstart = maxd && len ev = cap && len ed = cap
+      invariant used <= len srcs && steps <= budget
+      invariant depth <= maxd && cnt <= cap
+      invariant spent iterations <= nl + nl + nv + k + used + steps
+    do
+      if ok then (
+        if kind.[k] = 0 then (
+          let lo = soff.[k] in
+          let hi = soff.[k + 1] in
+          let d = dst.[k] in
+          if lo <= hi && hi <= len srcs && hi - lo <= len srcs - used
+             && d < len alloc && alloc.[d] < nl && d < nv && d < max u32 then (
+            let b : u32 = if depth > 0 then fbeg.[depth - 1] else 0 in
+            let good, top = push_exposed srcs alloc holder wposv ev ed cnt b (depth > 0) lo hi in
+            if good then () else ok <- false;
+            cnt <- top;
+            holder.[alloc.[d]] <- d;
+            wposv.[d] <- k + 1;
+            wposl.[alloc.[d]] <- k + 1;
+            used <- used + (hi - lo))
+          else ok <- false)
+        else if kind.[k] = 1 then (
+          if depth < maxd then (
+            fbeg.[depth] <- k + 1;
+            fstart.[depth] <- cnt;
+            depth <- depth + 1)
+          else ok <- false)
+        else (
+          if depth > 0 && fstart.[depth - 1] <= cnt
+             && cnt - fstart.[depth - 1] <= budget - steps then (
+            let s : usize = fstart.[depth - 1] in
+            let b = fbeg.[depth - 1] in
+            let pb : u32 = if depth > 1 then fbeg.[depth - 2] else 0 in
+            let good, keep = close_loop alloc holder wposv wposl ev ed s cnt b pb in
+            if good then () else ok <- false;
+            steps <- steps + (cnt - s);
+            cnt <- keep;
+            depth <- depth - 1)
+          else ok <- false))
+      else ()
+    done;
+    ok && depth = 0)

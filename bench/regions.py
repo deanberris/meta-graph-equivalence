@@ -169,8 +169,7 @@ def graph(prog, labels: Labels) -> Graph:
                 for r, c in inner.carries.items():
                     node(("latch",), [c, inner.local[r]], counter[0] - 1, inner)
                 sc.members.append(close(inner, "loop_end", counter[0] - 1))
-                for r in inner.written:
-                    sc.local[r] = inner.local[r]
+                sc.local.update(inner.local)   # as endStep in MetaGraph/AllocLoops.lean
             elif kind == "group":
                 entry = node(("group",), [sc.entry], line)
                 inner = _Scope(entry, frozenset(), False)
