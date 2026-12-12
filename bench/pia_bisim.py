@@ -97,6 +97,7 @@ def lib():
         sig("refine_mixed_round", ["s"] * 6, ctypes.c_bool)
         sig("canon_rank", ["s"] * 8, ctypes.c_bool)
         sig("rank_users_ported", ["s"] * 8, ctypes.c_bool)
+        sig("check_alloc", ["s"] * 5, ctypes.c_bool)
         sig("check_fn", ["s"] * 4, ctypes.c_bool)
         sig("check_round", ["s"] * 7, ctypes.c_bool)
         _lib = L

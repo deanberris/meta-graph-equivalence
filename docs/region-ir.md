@@ -69,19 +69,31 @@ Proved in Lean (axioms: `propext`, `Classical.choice`, `Quot.sound`):
   `key_invariant_mixed`, `mixedIso_iff_mark`.
 
 Proved in Pia: memory safety and cost bounds of the kernels, including the
-new `rank_users_ported` (at most 2n + m loop iterations). 1304 goals
-prove.
+new `rank_users_ported` (at most 2n + m loop iterations) and
+`check_alloc`. 1337 goals prove.
 
 - `translate_rename` (`MetaGraph/Rename.lean`): for straight-line code,
   renaming locations by an injective map gives the same graph, node for
   node. This is the "locations disappear" step, for a model of the
   translation written in Lean.
 
+- `translate_alloc`, `translate_two_allocs` (`MetaGraph/Alloc.lean`):
+  register allocation with reuse. A program is written over values and an
+  allocation sends values to locations, not necessarily one to one. The
+  allocation is valid when every source read is the value its location
+  holds at that point. A valid allocation leaves the graph unchanged, so
+  two valid allocations of one program give equal graphs. The Pia kernel
+  `check_alloc` decides validity in one pass (14 ms on 10⁶ instructions).
+  `bench/test_alloc.py`: on 1000 programs, three allocators (a location
+  per value, and two reuse orders that need about a third as many
+  locations) give graphs equal node for node; an allocator that frees a
+  location one read early is rejected in 928 cases, all with a different
+  graph, and accepted in the 72 where the early free was harmless.
+
 Not proved:
 
 - The translation in `regions.py` itself. It is plain Python, and the Lean
-  model covers neither loops, groups, nor a compiler that reuses one
-  location for two values. That two programs have isomorphic graphs
+  model covers straight-line code only: no loops, no groups. That two programs have isomorphic graphs
   exactly when they differ by renaming, respelling and group order is
   otherwise an argument from the construction, not a theorem.
 - The mismatch report counts multiplicities; the theorem covers only a key

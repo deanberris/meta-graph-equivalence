@@ -476,3 +476,17 @@ and files it produced.
     → `MetaGraph/Rename.lean`.
     - Not done: baselines (a nauty binding did not build); loops, groups
       and register reuse in the Lean model of the translation.
+37. **Continue with register allocation and reuse.** (2026-12-12)
+    - Proved: under an allocation that never reads a value after its
+      location was given to another (`Alloc.Valid`), the allocated
+      program has the same graph as the value program
+      (`translate_alloc`); two valid allocations give equal graphs
+      (`translate_two_allocs`). Axioms: propext, Quot.sound.
+    → `MetaGraph/Alloc.lean`.
+    - Pia kernel `check_alloc` (helper `reads_held`): decides validity
+      in one pass, cost bound proved; 1337 goals prove.
+    - `bench/test_alloc.py`: three allocators, 1000 programs, equal
+      graphs; a buggy allocator is rejected 928 times out of 1000 and
+      harmless the other 72; 14 ms for 10⁶ instructions.
+    - Not covered: loops and groups in the Lean model; the converse
+      (equal graphs imply the programs differ only by allocation).

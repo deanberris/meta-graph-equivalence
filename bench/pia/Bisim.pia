@@ -99,6 +99,8 @@ interface C @abi(c) = sig
   let rank_users_ported : (off : [u32]) -> (adj : [u32]) -> (order : [u32]) -> (base : [u64])
     -> (comm : [u8]) -> (col : inout mutable [u64]) -> (acc : inout mutable [u64])
     -> (fin : inout mutable [u8]) -> bool
+  let check_alloc : (soff : [u32]) -> (srcs : [u32]) -> (dst : [u32]) -> (alloc : [u32])
+    -> (holder : inout mutable [u32]) -> bool
   let check_fn : (key : [u64]) -> (blk : [u32]) -> (ord : [u32]) -> (inv : [u32]) -> bool
   let check_round : (off : [u32]) -> (adj : [u32]) -> (blk : [u32]) -> (sgn : [u64])
     -> (nblk : [u32]) -> (ord : [u32]) -> (inv : [u32]) -> bool
@@ -1981,6 +1983,62 @@ let rank_users_ported (off : [u32]) (adj : [u32]) (order : [u32]) (base : [u64])
           if push_slice adj fin acc c (comm.[x] = 0) lo hi then () else ok <- false;
           used <- used + (hi - lo))
         else ok <- false)
+      else ok <- false
+    done;
+    ok)
+
+(* ---- Register allocation with reuse (issue #59) ---- *)
+
+(** Whether every source in `lo .. hi` is the value its location holds. *)
+let reads_held (srcs : [u32]) (alloc : [u32]) (holder : [u32]) (lo : usize) (hi : usize) : bool
+  requires lo <= hi && hi <= len srcs
+  costs iterations <= hi - lo
+=
+  let ok : mutable bool = true in
+  for k in lo .. hi
+    invariant spent iterations <= k - lo
+  do
+    let v = srcs.[k] in
+    if v < len alloc && alloc.[v] < len holder && holder.[alloc.[v]] = v then () else ok <- false
+  done;
+  ok
+
+(** Is the allocation `alloc` (value to location) valid for a straight-line
+    program over values (issue #59)? Instruction `k` reads the values
+    `srcs.[soff.[k] .. soff.[k + 1]]` and writes the value `dst.[k]`.
+    `holder` (one cell per location) is scratch: it follows which value each
+    location holds. Accepted only when every source read is the value its
+    location holds at that point, which is `Alloc.Valid`
+    (MetaGraph/Alloc.lean): then the allocated program has the same graph
+    as the value program (`translate_alloc`). Proved: memory safety and at
+    most `len holder + len dst + len srcs` loop iterations. *)
+let check_alloc (soff : [u32]) (srcs : [u32]) (dst : [u32]) (alloc : [u32])
+    (holder : inout mutable [u32]) : bool
+  costs iterations <= len holder + len dst + len srcs
+=
+  let n = len dst in
+  let nl = len holder in
+  if n >= max u32 || len soff <> n + 1 then false
+  else (
+    for l in 0 .. nl
+      invariant len holder = nl
+      invariant spent iterations <= l
+    do holder.[l] <- max u32 done;
+    let ok : mutable bool = true in
+    let used : mutable usize = 0 in
+    for k in 0 .. n
+      invariant len holder = nl
+      invariant used <= len srcs
+      invariant spent iterations <= nl + k + used
+    do
+      let lo = soff.[k] in
+      let hi = soff.[k + 1] in
+      let d = dst.[k] in
+      if ok && lo <= hi && hi <= len srcs && hi - lo <= len srcs - used
+         && d < len alloc && alloc.[d] < nl && d < max u32 then (
+        if reads_held srcs alloc holder lo hi then () else ok <- false;
+        holder.[alloc.[d]] <- d;
+        used <- used + (hi - lo))
       else ok <- false
     done;
     ok)
