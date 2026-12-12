@@ -123,7 +123,7 @@ of this example is not done yet.
 ### 3. Verified kernels, each tied to a theorem (proved and measured)
 
 The kernels in `bench/pia/Bisim.pia` are proved by `piac --verify` to be
-memory safe and free of overflow on every input. There are 1304 goals, none
+memory safe and free of overflow on every input. There are 1337 goals, none
 failed. They cover refinement to the fixpoint, the hanging check, the
 layered check (`layered_side`) and the result checker (`check_equitable`). Each Python procedure in `bench/ir.py`
 names the Lean theorem it implements:
