@@ -70,7 +70,7 @@ Proved in Lean (axioms: `propext`, `Classical.choice`, `Quot.sound`):
 
 Proved in Pia: memory safety and cost bounds of the kernels, including the
 new `rank_users_ported` (at most 2n + m loop iterations) and
-`check_alloc`. 1337 goals prove.
+`check_alloc` and `check_alloc_loops`. 1451 goals prove.
 
 - `translate_rename` (`MetaGraph/Rename.lean`): for straight-line code,
   renaming locations by an injective map gives the same graph, node for
@@ -90,10 +90,44 @@ new `rank_users_ported` (at most 2n + m loop iterations) and
   location one read early is rejected in 928 cases, all with a different
   graph, and accepted in the 72 where the early free was harmless.
 
+- `run_alloc`, `translateL_alloc`, `translateL_two_allocs`
+  (`MetaGraph/AllocLoops.lean`): the same across loops, encoded as above.
+  The Lean model is a flat list of instructions, loop-begin and loop-end
+  markers, translated with a stack of open regions: operand 0 is the
+  region's entry, a location the body writes and reads first is read
+  through a `carry` node made at that read, each carry gets a `latch` at
+  the loop end, and after the loop a location the body touched has the
+  body's last value. An allocation is valid (`ValidL`) when
+  1. every source read is the value its location holds at that point;
+  2. a loop body that reads a value it has not written, and never writes
+     it, does not write that value's location (the register of a
+     loop-invariant value is not reused inside the loop);
+  3. at the end of a loop body every carried value is in its location.
+
+  A valid allocation leaves the graph unchanged, node for node, at any
+  nesting depth. The Pia kernel `check_alloc_loops` decides the three
+  conditions in one pass plus one look at each exposed read per enclosing
+  loop (39 ms on 1.27 million tokens with 134,262 loops).
+  `bench/test_alloc_loops.py`, on 1000 programs with 5510 loops:
+  allocators that keep a live-in value's location to the end of the loop
+  are accepted and give graphs equal node for node with about 40% of the
+  locations; the same allocators without that rule are rejected 1693
+  times out of 2000, each time with a different graph; of 8000 random
+  merges of names, the 3286 valid ones all give an equal graph. Tested,
+  not proved: that the kernel decides exactly `ValidL` (it agreed with a
+  direct transcription of `ValidL` on all 13,000 allocations), and that
+  the Lean model and `regions.graph` are the same translation (compared
+  on outputs only). In the model the operands of an exit node are an
+  arbitrary function of the nodes emitted so far and the region's entry,
+  which is what `regions.py` computes.
+
 Not proved:
 
 - The translation in `regions.py` itself. It is plain Python, and the Lean
-  model covers straight-line code only: no loops, no groups. That two programs have isomorphic graphs
+  model covers instructions and loops but not groups, the iteration register
+  or external inputs, and only one direction: a valid allocation gives an
+  equal graph. In the 4714 random merges that were not valid no graph was
+  equal, but the converse is not proved. That two programs have isomorphic graphs
   exactly when they differ by renaming, respelling and group order is
   otherwise an argument from the construction, not a theorem.
 - The mismatch report counts multiplicities; the theorem covers only a key
