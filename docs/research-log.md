@@ -539,3 +539,8 @@ and files it produced.
       section; goal count corrected to 1451.
     - Report only, no change: wording in history and whether it needs
       rewriting is the owner's decision.
+41. **Go-public decisions.** (2026-12-12)
+    - Owner's answers: keep the Git history as it is; leave the issue
+      edit history; keep commit metadata; no licence headers or
+      copyright line.
+    - Added `license = "Apache-2.0"` to `lakefile.toml`.
