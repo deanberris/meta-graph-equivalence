@@ -134,7 +134,25 @@ new `rank_users_ported` (at most 2n + m loop iterations) and
   and a random topological order of each dependency graph all compare as
   isomorphic; swapping one dependent pair is told apart in 399 of 399.
   Not proved: that every topological order is a run of adjacent swaps (the
-  standard fact about traces), and the same for loops and groups (#68).
+  standard fact about traces).
+
+- `reorder_graphN` (`MetaGraph/ReorderRegions.lean`): the same inside
+  loops and groups. In a numbered graph a swap inside a loop body also
+  moves the carry and latch nodes, so here a node is named after what
+  produced it: the instruction, the region it opens or closes, or the
+  carried location of a loop. A graph is a multiset of named nodes, and
+  swapping adjacent independent instructions, at any nesting depth or
+  among the members of a group, leaves that multiset equal. A group is a
+  region without carries. A region's exit node takes its operands from a
+  function of the multiset of the region's nodes, so the order its members
+  were emitted in cannot matter: this is the commutative exit node, built
+  into the type. `bench/test_reorder.py`, on 300 allocated programs with
+  loops: 39,985 such swaps all compare as isomorphic, and so do 1279
+  top-level groups (and more inside loops) against the same groups with
+  members shuffled. Not proved (#68): swapping a whole loop or group with
+  an independent neighbour (2762 such swaps tested, all isomorphic), and
+  that the named translation and the numbered one of `AllocLoops.lean`
+  give the same graph up to naming; they are separate definitions.
 
 - Graphs with cycles (`MetaGraph/SCC.lean`). An isomorphism carries
   strongly connected components onto components, so isomorphic graphs

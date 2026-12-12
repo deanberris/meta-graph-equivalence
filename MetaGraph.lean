@@ -37,3 +37,4 @@ import MetaGraph.Alloc
 import MetaGraph.AllocLoops
 import MetaGraph.Reorder
 import MetaGraph.SCC
+import MetaGraph.ReorderRegions
