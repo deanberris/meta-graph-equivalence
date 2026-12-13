@@ -579,3 +579,17 @@ and files it produced.
     - Bibliography entries are marked confirmed, secondary or unchecked.
     - Open before submission (authors, venue, hardware for timings,
       baselines, reference checks, artifact archive) → #73.
+
+44. **Is the meta-graph a hypergraph; would a meta-graph built on
+    hypergraphs help; a class oracle; a second paper; then: do the
+    reference check on guarded bisimulation and treewidth.** (2026-12-13)
+    - Reasoned only, recorded in #75 and #76; the paper is unchanged.
+    - Reference check → `docs/related-work.md`, new section. The
+      construction with partial bijections on hyperedges is guarded
+      bisimulation (Grädel, Otto); its counting refinement and the width
+      hierarchy are published (Böker; Scheidt and Schweikardt); treewidth
+      k has Weisfeiler–Leman dimension at most k (Kiefer and Neuen).
+    - Not found: machine-checked versions, or the isomorphism complexity
+      of acyclic hypergraph classes.
+    - Consequence: a second paper would be a formalisation and verified
+      kernels paper, not a new equivalence.

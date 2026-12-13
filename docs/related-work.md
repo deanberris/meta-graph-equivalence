@@ -1,6 +1,7 @@
 # Related published work: a reference check
 
-Checked on 2026-12-11 by web search. Open directions: #62.
+Checked on 2026-12-11 by web search; the section on hypergraphs was added
+on 2026-12-13. Open directions: #62, #75, #76.
 
 How to read the status column:
 
@@ -54,6 +55,60 @@ Nothing here is proved in this repository.
 | Counting bisimulation | Otto, *Graded modal logic and counting bisimulation*, arXiv 1910.00039 | Graded modal logic is the counting-bisimulation-invariant fragment | As cited | confirmed |
 | Outerplanar graphs | Coste, Csikós, Viennot, *Color Refinement Distinguishes Connected Rooted Outerplanar Graphs*, arXiv 2611.18391 | Abstract read. Colour refinement distinguishes connected outerplanar graphs once one vertex, the root, is individualised; a dichotomy lemma is formalised in Rocq | A rooted class decided by refinement after one individualisation, like the rooted classes here | confirmed |
 | Weisfeiler–Leman in Lean | `google-deepmind/formal-papers` (`PaperLib/Combinatorics/SimpleGraph/WeisfeilerLehman.lean`); `facebookresearch/atlas-lean` (`CSLibExt/Computability/WLIdentification.lean`); also `lukeyf/ilg-wl` (arXiv 2609.16412) | Lean 4 developments about WL refinement | Both cited files exist at those paths; their contents were not re-read. The third was found in this check | confirmed (existence) |
+
+## Hypergraphs, guarded bisimulation and treewidth
+
+Checked on 2026-12-13 by web search, for the directions in #75 and #76.
+Same status words as above. "Abstract read" means the arXiv abstract was
+fetched and read; nothing beyond it was.
+
+| Topic | Source | What it does | Relation to #75 | Status |
+| --- | --- | --- | --- | --- |
+| Guarded bisimulation | Grädel and Otto, *The Freedoms of (Guarded) Bisimulation* (survey); Andréka, van Benthem and Németi for the guarded fragment | A guarded bisimulation is a non-empty set of partial isomorphisms between guarded sets (in a hypergraph, the hyperedges), with back-and-forth conditions that require agreement on the overlap. The survey derives it from a hypergraph version of ordinary bisimulation | This is the "triple" construction of #75: a hyperedge of each side and a bijection between them, compatible on overlaps. The construction is not new | secondary (definition read in an encyclopedia summary and in later papers; the survey itself was not opened) |
+| Acyclic covers | Otto, *Highly Acyclic Groups, Hypergraph Covers and the Guarded Fragment*, LICS 2010 and JACM | Every finite hypergraph has finite bisimilar covers that are conformal and avoid short cycles; the guarded fragment captures the guarded-bisimulation-invariant first-order properties in finite models | Shows that plain guarded bisimilarity is far from isomorphism: any hypergraph is guarded bisimilar to a locally acyclic one. A counting version is needed, as for graphs | confirmed (record and abstract-level summary; full text not opened) |
+| Guarded bisimulation, categorically | Abramsky and Marsden, *Comonadic semantics for guarded fragments*, arXiv 2008.11094 | Guarded bisimulation games as comonads; back-and-forth bisimulation as spans of open morphisms; the coalgebras correspond to guarded tree decompositions | The coalgebraic reading of the same construction, and the link from guards to tree decompositions that #75 conjectured | abstract read |
+| Colour refinement on hypergraphs | Böker, *Color Refinement, Homomorphisms, and Hypergraphs*, arXiv 1903.12432 | A colour refinement for hypergraphs that fails to distinguish G and H iff they have equal homomorphism counts from every connected Berge-acyclic hypergraph; reduced to a coloured incidence graph | Matches the incidence-graph route of #75 and its Berge-acyclic limit. That route is known | abstract read |
+| Refinement with guards and counting | Scheidt and Schweikardt, *Color Refinement for Relational Structures*, arXiv 2407.16022 | Relational Colour Refinement distinguishes exactly what the guarded fragment with counting distinguishes, and exactly what homomorphism counts from acyclic connected structures distinguish | The counting, guarded refinement #75 asked for exists, with its logical and combinatorial characterisations | abstract read (the search summary supplied the acyclicity statement) |
+| Width above one | Scheidt and Schweikardt, *Counting Homomorphisms from Hypergraphs of Bounded Generalised Hypertree Width: A Logical Characterisation*, arXiv 2303.10980 | A 2-sorted guarded counting logic GC^k with k hyperedge variables; equivalence in it is homomorphism indistinguishability over generalised hypertree width at most k | The hypergraph analogue of "k individualisations", indexed by hyperedges, not vertices | abstract read |
+| Treewidth and Weisfeiler–Leman | Kiefer and Neuen, *The Power of the Weisfeiler-Leman Algorithm to Decompose Graphs*, SIAM J. Discrete Math. 36(1), 2022 (arXiv 1908.05268) | The 2-dimensional algorithm finds the 3-connected components; graphs of treewidth at most k have Weisfeiler–Leman dimension at most k, and at least about k/2 | That refinement on k-tuples identifies treewidth-k graphs is known. #75's bounded-treewidth corollary would be a new proof of a weaker bound at best | confirmed (abstract read; the bound on treewidth is from the search summary and the abstract's last, cut-off sentence) |
+| Same, earlier and in few rounds | Grohe and Verbitsky, ICALP 2006; Levet, Rombach and Sieger, *Logarithmic Weisfeiler–Leman and Treewidth*, arXiv 2303.07985 | (4k+3)- and then (3k+4)-dimensional refinement identifies treewidth-k graphs in O(log n) rounds | Background | abstract read (second); secondary (first) |
+| Isomorphism for bounded treewidth | Bodlaender, SWAT 1988 (journal 1990); Lokshtanov, Pilipczuk, Pilipczuk and Saurabh, arXiv 1404.0818 | Polynomial time for fixed treewidth; later fixed-parameter tractable, 2^O(k^5 log k) n^5 | Polynomial time for this class is classical | secondary (search summaries only) |
+| Hypergraph isomorphism | Luks (2^O(n)); Babai and Codenotti (bounded rank, moderately exponential); Neuen, ICALP 2020 | General and bounded-rank upper bounds | Background for the cost of the triple construction | secondary |
+| Formalisations | Doczkal and Pous, treewidth and minors in Coq | Treewidth at most two and an excluded-minor characterisation | No machine-checked guarded bisimulation, hypergraph refinement, or Weisfeiler–Leman result on treewidth was found. That is an absence in one search, not a claim that none exists | secondary |
+
+Not found: the complexity of isomorphism for alpha-, beta- or
+gamma-acyclic hypergraphs. The remark in #75 that unbounded-rank
+alpha-acyclic isomorphism is as hard as graph isomorphism (add one
+hyperedge containing every vertex) is our own argument, not a citation.
+
+What this changes for #75 and #76:
+
+- The triple construction is guarded bisimulation. The incidence-graph
+  refinement, its counting guarded version, and the width hierarchy above
+  it are all published. None of that can be claimed as new.
+- What is not in what we found: machine-checked proofs of any of it; a
+  completeness (identification) theorem stated as "a counting guarded
+  bisimulation whose bijections glue is an isomorphism", with a local
+  assembly condition; kernels with proved cost bounds; and operand
+  symmetries as permutation groups in a compiler setting. Each of these
+  still needs its own check before it is claimed.
+- A second paper would therefore be, like the first, a formalisation and
+  verified-implementation paper, not a paper with a new equivalence.
+
+Sources:
+
+- https://en.wikipedia.org/wiki/Guarded_logic
+- https://www2.mathematik.tu-darmstadt.de/~otto/papers/bisim13.pdf (not opened)
+- https://www2.mathematik.tu-darmstadt.de/~otto/papers/lics2010.pdf (not opened)
+- https://arxiv.org/abs/2008.11094
+- https://arxiv.org/abs/1903.12432
+- https://arxiv.org/abs/2407.16022
+- https://arxiv.org/abs/2303.10980
+- https://arxiv.org/abs/1908.05268
+- https://arxiv.org/abs/2303.07985
+- https://arxiv.org/abs/1404.0818
+- https://arxiv.org/abs/2002.06997
+- https://hal.archives-ouvertes.fr/hal-02316859v2/file/graphscoq.pdf
 
 ## Baselines
 
