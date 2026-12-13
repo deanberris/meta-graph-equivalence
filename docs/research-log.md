@@ -603,3 +603,21 @@ and files it produced.
     - Not found: the same in a compiler IR comparison, or machine-checked.
     - Consequence: the idea is an extension of `Shape` for the first
       line of work, not the basis of a second paper. → #75.
+
+46. **Continue with the oracle idea and its cost on the hypergraph
+    meta-graph. Conjecture from the owner: abstracting E over hypergraphs
+    cuts down the NP-hardness and gives a quasi-polynomial approach to
+    approximating or solving isomorphism for certain classes.**
+    (2026-12-13)
+    - → `docs/oracle-cost.md`. Reasoned and cited; nothing proved.
+    - Cost: with a width-r witness on G, at most `m · n^r · r!` meta-nodes
+      (`n^(2r) · r!` without one), so `n^O(r)`; quasi-polynomial exactly
+      when r is polylogarithmic.
+    - Corrections: isomorphism is not known NP-hard (the approximate
+      problem is); quasi-polynomial time is already known for all graphs
+      (Babai) and `n^polylog(k)` for treewidth k (Wiebking), by group
+      theory.
+    - Limit: refinement alone cannot be quasi-polynomial for all graphs
+      (Cai, Fürer and Immerman).
+    - Open: the gluing theorem, a machine-checked cost statement, witness
+      checkers. → #75, #76.
