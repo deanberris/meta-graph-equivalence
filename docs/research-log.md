@@ -544,3 +544,22 @@ and files it produced.
       edit history; keep commit metadata; no licence headers or
       copyright line.
     - Added `license = "Apache-2.0"` to `lakefile.toml`.
+42. **Continue with #68: reordering in loops and groups.** (2026-12-13)
+    - A translation with named nodes (instruction, region entry and exit,
+      carry and latch per loop and location), loops and groups; graphs
+      are multisets of named nodes.
+    - Proved: two independent instructions commute in any stack of open
+      regions (`instrStep_comm`); swapping adjacent independent
+      instructions at any depth or among group members leaves the named
+      graph equal (`reorder_graphN`). Axioms: the standard three.
+    → `MetaGraph/ReorderRegions.lean`.
+    - `bench/test_reorder.py`: 39,985 swaps inside loops, 1279 shuffled
+      groups, 2756 moves of an instruction across a loop and 6 swaps of
+      two loops, all isomorphic.
+    - Second step, proved: an instruction moves across a whole block of
+      loops and groups whose instructions are independent of it
+      (`runN_move`, with `instrStep_comm2` across stacks and
+      `closeStep_comm`); `Reorder` now includes it.
+    - Not proved: swapping two whole regions with each other; the named
+      translation against the numbered one; every topological order is a
+      run of swaps. → #68.
