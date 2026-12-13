@@ -98,6 +98,7 @@ classical and not claimed as new; see `docs/contribution.md` and
 | `docs/cost-comparison.md` | meta-graph vs partition refinement (bisimulation) and association graph (isomorphism) |
 | `docs/recursive-meta-graphs.md` | recursing up (pairs of pairs) vs down (block hierarchies) for bisimulation inside arbitrary `E` |
 | `docs/iso-in-p.md` | which isomorphism classes this approach puts in P, and the Cai–Fürer–Immerman barrier |
+| `paper/` | a LaTeX draft of the paper (`make` in `paper/` builds the PDF); open items in #73 |
 | `docs/contribution.md` | **what is new here and what is not**, against the literature: machine-checked completeness theorems for colour refinement (including tree isomorphism), the local assembly principle, verified kernels |
 
 Takeaway: with `E` held fixed, isomorphism is exactly bisimulation whose
