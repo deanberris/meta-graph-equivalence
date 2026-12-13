@@ -110,6 +110,43 @@ Sources:
 - https://arxiv.org/abs/2002.06997
 - https://hal.archives-ouvertes.fr/hal-02316859v2/file/graphscoq.pdf
 
+## Operand symmetries as permutation groups
+
+Checked on 2026-12-13 by web search, for #75. Same status words as above.
+
+| Topic | Source | What it does | Relation to #75 | Status |
+| --- | --- | --- | --- | --- |
+| Terms with permuted arguments | Kim and Lynch, *Congruence Closure Modulo Permutation Equations*, EPTCS 342, 2021 (arXiv 2109.03720); earlier Avenhaus and others on permutative equations | Congruence closure for function symbols whose arguments may be permuted by given permutation equations, in polynomial time for a fixed set of such symbols | This is the idea, on terms: "an operand permutation group per symbol". Congruence closure on a term DAG is value numbering, so the equivalence half is published | abstract read |
+| Tensor expressions | Butler–Portugal algorithm; Martín-García, *xPerm*, Comp. Phys. Commun. 179, 2008 (arXiv 0803.0862); Niehoff, *Faster Tensor Canonicalization* (arXiv 1702.08114); Li, Shao and Liu (arXiv 1604.06156) | Canonical form of a tensor product under slot symmetries given as permutation groups (strong generating sets) and renaming of dummy indices; a double-coset problem; polynomial in common cases, factorial in the worst | The closest worked system: each operator carries a slot symmetry group, and equality is graph isomorphism under those groups. Mature, with implementations | abstract read |
+| Circuits | NPN Boolean matching, for example Zhang, Yang, Hung and Zhang (arXiv 1708.04597) | Matching Boolean functions up to input permutation and negation by canonical forms; input symmetries prune the search | The same use of per-gate input symmetries in technology mapping | abstract read |
+| Hypergraphs with cosets | Grohe, Neuen and Wiebking, *Isomorphism Testing for Graphs Excluding Small Minors*, SIAM J. Comput. 52(1), 2023 (arXiv 2004.07671); Neuen, ICALP 2020 | Group-theoretic isomorphism tests; the search summary says the first defines hypergraphs whose hyperedges carry coset labels that restrict how they may be matched | If the summary is right, "which bijections a hyperedge admits" is a standard device in isomorphism algorithms | secondary (abstract read, but the coset-labelled hypergraphs are from the search summary only) |
+| Compilers | LLVM GVN and NewGVN (source and commit messages) | Sort the first two operands of commutative instructions by value number; swap operands and predicate of comparisons | Practice covers the full group on two operands and one swap with relabelling, which is what `Mixed.lean` and `LocalCanon.lean` model | secondary (search summaries of commit messages) |
+
+Not found: a compiler or IR comparison that gives each instruction a
+general permutation group of operand symmetries, and any machine-checked
+treatment. One search each; an absence here is weak evidence.
+
+What this changes for #75:
+
+- Operand symmetries as permutation groups are not new either. The term
+  form is congruence closure modulo permutation equations, and tensor
+  algebra systems have used slot symmetry groups for decades.
+- For this repository the honest claim would be narrow: a `Shape`
+  instance for a permutation group per label, the proof that it is
+  regular, and hence the existing one-pass and value-numbering theorems
+  for it, machine-checked. That is an extension of the first paper's
+  results, not a result that carries a second paper.
+
+Sources:
+
+- https://arxiv.org/abs/2109.03720
+- https://arxiv.org/abs/0803.0862
+- https://arxiv.org/abs/1702.08114
+- https://arxiv.org/abs/1604.06156
+- https://arxiv.org/abs/1708.04597
+- https://arxiv.org/abs/2004.07671
+- https://llvm.org/docs/doxygen/GVN_8cpp_source.html (not opened)
+
 ## Baselines
 
 Not run. A Python binding for nauty did not build in the session, and no

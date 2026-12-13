@@ -593,3 +593,13 @@ and files it produced.
       of acyclic hypergraph classes.
     - Consequence: a second paper would be a formalisation and verified
       kernels paper, not a new equivalence.
+
+45. **Proceed with the suggested search: are operand symmetries as
+    permutation groups already published?** (2026-12-13)
+    - Yes. On terms: congruence closure modulo permutation equations (Kim
+      and Lynch, 2021). In tensor algebra: slot symmetry groups and the
+      Butler–Portugal canonical form (xPerm). In circuits: NPN matching.
+      → `docs/related-work.md`, new section.
+    - Not found: the same in a compiler IR comparison, or machine-checked.
+    - Consequence: the idea is an extension of `Shape` for the first
+      line of work, not the basis of a second paper. → #75.
