@@ -563,3 +563,19 @@ and files it produced.
     - Not proved: swapping two whole regions with each other; the named
       translation against the numbered one; every topological order is a
       run of swaps. → #68.
+
+43. **A LaTeX paper that builds to a PDF for arXiv or a journal; the
+    reviewers of the original implementation may become co-authors once
+    they consent; the repository owner is first author.** (2026-12-13)
+    - `paper/main.tex`, `paper/refs.bib`, `paper/Makefile`: a first full
+      draft, 14 pages, built with pdflatex and bibtex with no warnings.
+      Sections: the meta-graph; isomorphism is bisimulation with a
+      bijection; colour refinement; the compiler case; regions and program
+      transformations; kernels; evaluation; related work; limitations.
+    - Every Lean name cited was checked to exist in `MetaGraph/`. Numbers
+      are those of the docs; nothing was measured again.
+    - Authors: the first author only. No co-author is named until they
+      agree; the place for them is a comment in the author block.
+    - Bibliography entries are marked confirmed, secondary or unchecked.
+    - Open before submission (authors, venue, hardware for timings,
+      baselines, reference checks, artifact archive) → #73.

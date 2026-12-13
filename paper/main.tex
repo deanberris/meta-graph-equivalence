@@ -1,0 +1,930 @@
+% Graph isomorphism as bisimulation with a bijection.
+%
+% Build: `make` in this directory (pdflatex + bibtex), or
+%   latexmk -pdf main.tex
+% The source uses only packages in TeX Live's standard collections and
+% compiles with pdflatex, which is what arXiv runs.
+%
+% Before submission, see the checklist in paper/README.md.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[colorlinks=true,allcolors=blue!50!black]{hyperref}
+
+% --- Draft notes -----------------------------------------------------------
+% Set \draftfalse to hide every \todo in the PDF.
+\newif\ifdraft
+\drafttrue
+\newcommand{\todo}[1]{\ifdraft\textcolor{red}{[#1]}\fi}
+
+\emergencystretch=3em
+
+% --- Macros ----------------------------------------------------------------
+% A name in the Lean or Pia sources. Breaks like a URL, prints underscores.
+\DeclareUrlCommand\lean{\def\UrlFont{\upshape\ttfamily}\def\UrlBreaks{\do\_\do\.}}
+\newcommand{\file}[1]{\texttt{#1}}
+\newcommand{\iso}{\cong}
+\newcommand{\bis}{\sim}
+\newcommand{\cbis}{\sim_{\#}}
+\newcommand{\Adj}{\to}
+\newcommand{\IR}{\mathrm{IR}}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\title{Graph Isomorphism as Bisimulation with a Bijection:\\
+  A Machine-Checked Meta-Graph Approach to the\\
+  Equivalence of Compiler Instruction Graphs}
+
+% --- Authors ---------------------------------------------------------------
+% First author is fixed. Co-authors are added only with their consent; the
+% commented block below shows the form. Do not commit a name here before
+% its owner has agreed to it.
+\author{%
+  Dean Michael Berris%
+  \thanks{Corresponding author. \todo{affiliation and contact address}}%
+  % \and Second Author\thanks{Affiliation.}
+  % \and Third Author\thanks{Affiliation.}
+}
+\date{\todo{draft of \today; not yet submitted}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study when two directed graphs are isomorphic up to a node
+compatibility relation $E$ that is a parameter of the problem, as when two
+compilers emit instructions that are equivalent but not identical. The
+\emph{meta-graph} of $G$ and $H$ under $E$ has the compatible pairs of nodes
+as its nodes and the paired edges as its edges. Bisimulations under $E$ are
+exactly its closed sets, and we prove that an isomorphism under $E$ is
+exactly a bisimulation under $E$ that is a bijection, for every $E$; the
+bijection cannot be dropped. From this one statement we derive, and check
+in Lean~4 with Mathlib, (i)~completeness theorems for colour refinement:
+graphs that are discrete after $k$ individualisations, trees hanging from a
+pinned core, undirected trees of any cardinality, and an instance of
+amenability; (ii)~the compiler case: after value numbering, rooted
+isomorphism is bisimilarity of the roots, on acyclic graphs one pass from
+the sinks decides it, and with ordered, commutative or mixed operands it is
+one traversal; and (iii)~invariance of the graph of a region-structured
+program under renaming of locations, valid register allocation with reuse
+across loops, and reordering of independent instructions. The algorithms
+run on kernels that are proved memory safe, overflow free and linear in
+cost, and whose answers are checked at run time by proved checkers that the
+Lean development connects to the theorems. On a generic region IR, two
+encodings of BERT-large (4{,}497 instructions) that differ in register
+allocation, instruction spelling and group order are matched instruction
+for instruction in 28\,ms. Polynomial-time decidability of these classes is
+classical and is not claimed; what is new is the machine-checked
+completeness direction, a local assembly principle that also covers infinite
+graphs, and kernels tied to the theorems they implement.
+\end{abstract}
+
+% ===========================================================================
+\section{Introduction}
+
+A compiler back end turns a program into a graph of instructions, and two
+back ends, or two versions of one, rarely produce the same graph. They
+allocate registers differently, spell one operation with different
+instructions, and emit independent instructions in different orders. To
+compare their output one wants a notion of ``the same graph'' in which
+nodes need only be \emph{equivalent}, not identical, and one wants to
+decide it in time close to linear in the number of edges, because the
+graphs have millions of nodes.
+
+There are two classical candidates. \emph{Bisimilarity}
+\cite{park1981,milner1989} is cheap: partition refinement computes it in
+$O(m\log n)$ \cite{paigetarjan1987}, and on acyclic graphs in linear time
+\cite{dovier2004}. But it identifies a value computed once and used twice
+with the same value computed twice. \emph{Isomorphism} keeps sharing, but
+no polynomial algorithm is known in general \cite{babai2016}, and on
+directed acyclic graphs it is as hard as on all graphs
+\cite{zemlyachenko1985}.
+
+This paper relates the two through one object. Given digraphs $G$ on $V$
+and $H$ on $W$ and a relation $E \subseteq V \times W$ saying which nodes
+may be matched, the \emph{meta-graph} has node set $V\times W$ and an edge
+$(a,b)\to(a',b')$ when $E(a,b)$, $a\to a'$ in $G$ and $b \to b'$ in $H$.
+The bisimulations under $E$ are exactly the closed sets of meta-nodes, and:
+
+\begin{quote}
+\emph{$G$ and $H$ are isomorphic under $E$ if and only if some bisimulation
+under $E$ is the graph of a bijection.}
+\end{quote}
+
+The statement holds for every $E$, so the choice of $E$ does not separate
+the two notions; only the bijection does. The rest of the paper asks when
+the bijection comes for free, or at a bounded price, and answers with
+theorems checked in Lean~4 \cite{lean4} with Mathlib \cite{mathlib}.
+
+\paragraph{Contributions.}
+Every theorem named in this paper is proved in Lean with no \texttt{sorry},
+and depends only on the axioms \texttt{propext}, \texttt{Quot.sound} and
+\texttt{Classical.choice}.
+\begin{enumerate}[leftmargin=*]
+\item \textbf{The characterisation} (Section~\ref{sec:iso}): isomorphism
+  is bisimulation plus a bijection, for plain and for counting
+  bisimulation, with counterexamples showing the bijection is needed.
+\item \textbf{Completeness of colour refinement on explicit classes}
+  (Section~\ref{sec:cr}). Existing Lean developments about
+  Weisfeiler--Leman refinement prove invariance: isomorphic graphs get
+  equal colours. We prove the converse on a hierarchy of classes: graphs
+  discrete after $k$ individualisations, out-trees and forests, trees
+  hanging from a pinned core, undirected trees of any cardinality with
+  one individualisation, and finite undirected graphs that are layered
+  with no individualisation, which colour counts alone identify.
+\item \textbf{A local assembly principle} (Section~\ref{sec:assembly}): a
+  counting bisimulation that is one-to-one on a core, outside which every
+  node has a unique parent, yields an isomorphism by a local check, with
+  no search. It does not rely on finite colour counts and holds for
+  infinite graphs.
+\item \textbf{The compiler case} (Section~\ref{sec:compiler}): on
+  value-numbered graphs isomorphism is bisimilarity of the roots; on
+  acyclic graphs one pass from the sinks computes it; with ordered operands
+  it is one parallel traversal; commutative operands reduce to the ordered
+  case by sorting on an invariant key; and all of it holds for any $E$
+  through a small abstraction of ``what a node observes''.
+\item \textbf{Program transformations} (Section~\ref{sec:regions}): for a
+  region-structured IR with nested loops, the graph of a program is
+  unchanged by injective renaming of locations, by any valid register
+  allocation with reuse, including across loops, and by reordering
+  independent instructions inside loops and groups.
+\item \textbf{Verified kernels} (Section~\ref{sec:kernels}): the
+  algorithms are implemented in Pia~\cite{pia}, a language whose compiler
+  proves each function before compiling it. All kernels are proved memory
+  safe and overflow free on every input, with linear cost bounds
+  (1{,}451 proof goals). Results of the hashing kernels are checked at run
+  time by proved checkers whose postconditions are the hypotheses of Lean
+  theorems.
+\end{enumerate}
+
+\paragraph{What is not claimed.}
+That these classes are decidable in polynomial time is classical
+\cite{aho1974,arvind2017}. The generalisation over observations is a
+mechanised restatement of the coalgebraic view of partition refinement
+\cite{dorsch2017,wissmann2020}. Comparing two compilers' output through a
+normalised value graph is established in translation validation
+\cite{tristan2011}. We do not claim a speed record against nauty and
+Traces~\cite{mckay2014}. The translation from programs to graphs used in
+the measurements is unverified Python; Section~\ref{sec:limits} lists what
+is and is not proved about it.
+
+% ===========================================================================
+\section{The meta-graph}
+\label{sec:prelim}
+
+A \emph{digraph} $G$ on a type $V$ is a relation $\Adj$ on $V$; no
+finiteness is assumed unless stated. Throughout, $G$ is a digraph on $V$,
+$H$ a digraph on $W$, and $E \subseteq V \times W$ is the
+\emph{equivalence function}: $E(a,b)$ says that $a$ may be matched with
+$b$. For graphs labelled by $\kappa_1 : V \to L$ and $\kappa_2 : W \to L$
+the usual choice is $E(a,b) \iff \kappa_1(a) = \kappa_2(b)$, but $E$ need
+not come from labels.
+
+\begin{definition}[Meta-graph]
+The meta-graph of $G$ and $H$ under $E$ is the digraph on $V \times W$ with
+$(a,b) \Adj (a',b')$ iff $E(a,b)$, $a \Adj a'$ and $b \Adj b'$.
+With $E$ everywhere true it is the tensor product $G \times H$.
+\end{definition}
+
+\begin{definition}[Bisimulation and isomorphism under $E$]
+A relation $R \subseteq V \times W$ is a \emph{bisimulation under $E$} when
+$R \subseteq E$ and, for every $(a,b) \in R$, each edge $a \Adj a'$ is
+matched by some $b \Adj b'$ with $(a',b') \in R$, and each edge
+$b \Adj b'$ by some $a \Adj a'$ with $(a',b') \in R$. Nodes are
+\emph{bisimilar under $E$}, written $a \bis b$, when some bisimulation
+under $E$ relates them. An \emph{isomorphism under $E$} is a bijection
+$f : V \to W$ with $a \Adj a' \iff f(a) \Adj f(a')$ and $E(a, f(a))$ for
+all $a$; we write $G \iso_E H$ when one exists.
+\end{definition}
+
+A set $R$ of meta-nodes is \emph{closed} when it lies inside $E$ and every
+$G$-edge and every $H$-edge out of a member of $R$ is the projection of a
+meta-edge into $R$.
+
+\begin{proposition}[\lean{isBisim_iff_isMetaClosed}, \lean{isBisim_bisimilar}]
+The bisimulations under $E$ are exactly the closed sets of meta-nodes, and
+bisimilarity is the greatest of them.
+\end{proposition}
+
+So computing bisimilarity under $E$ is a computation on the meta-graph
+alone. When $E$ is \emph{difunctional}, which is the same as arising from
+labels (\lean{difunctional_iff_exists_labels}), bisimilarity inside $E$ is
+labelled bisimilarity on the disjoint union $G \uplus H$
+(\lean{bisimilar_iff_sum}), the setting of Paige and
+Tarjan~\cite{paigetarjan1987}; the meta-graph is needed as such only for
+relations $E$ that are not of this form.
+
+\begin{definition}[Counting bisimulation]
+$R$ is a \emph{counting bisimulation under $E$} when $R \subseteq E$ and
+for every $(a,b)\in R$ there is a bijection between the successors of $a$
+and the successors of $b$ that sends each successor to an $R$-related one.
+We write $a \cbis b$ for the greatest such relation.
+\end{definition}
+
+A counting bisimulation asks for a perfect matching among the meta-edges
+out of each related pair. It is the bisimulation of graded modal
+logic~\cite{otto2019} and is strictly finer than bisimulation
+(\lean{counting_strictly_finer}).
+
+% ===========================================================================
+\section{Isomorphism is bisimulation with a bijection}
+\label{sec:iso}
+
+\begin{theorem}[\lean{iso_iff_bisim_bijective}]
+\label{thm:iso}
+For all digraphs $G$, $H$ and every $E$,
+\[
+  G \iso_E H \quad\Longleftrightarrow\quad
+  \begin{array}{l}
+  \text{there is a bijection } e : V \to W \text{ whose graph}\\
+  \{(a, e(a)) : a \in V\} \text{ is a bisimulation under } E .
+  \end{array}
+\]
+The same holds with ``counting bisimulation'' in place of ``bisimulation''
+(\lean{iso_iff_countingBisim_bijective}).
+\end{theorem}
+
+The proof is short: for a bijection the forth condition is ``$e$ preserves
+edges'' and the back condition is ``$e$ reflects them''. Its use is that it
+fixes the vocabulary. Every later result has the form: \emph{on this class,
+the greatest (counting) bisimulation, possibly after pinning a few nodes,
+is or contains a bijection, and one can tell locally}.
+
+\begin{proposition}[\lean{bijection_cannot_be_dropped},
+  \lean{counting_bijection_cannot_be_dropped}]
+Two self-loops and a 2-cycle on the same two nodes are bisimilar at every
+pair of nodes, and counting bisimilar, yet not isomorphic.
+\end{proposition}
+
+Two structural facts about bisimilarity inside an arbitrary $E$ are used
+later and are of independent use for implementations. If self-bisimulations
+$S$ on $G$ and $T$ on $H$ saturate $E$, the greatest bisimulation inside
+$E$ is a union of blocks and reduces exactly to the quotient graphs
+(\lean{bisimilar_saturated}, \lean{bisimilar_iff_quotient}). And $E$ may be
+pruned by any sound abstraction without losing bisimilar pairs: by a modal
+(must/may) abstraction (\lean{bisimilar_iff_prune}), by bisimilarity inside
+a coarser relation (\lean{bisimilar_iff_prune_coarser}), or by the stable
+partition refined from any labelling that $E$ respects
+(\lean{bisimilar_iff_prune_labels}).
+
+% ===========================================================================
+\section{When colour refinement decides isomorphism}
+\label{sec:cr}
+
+Colour refinement \cite{weisfeiler1968} starts from the labels and
+repeatedly recolours each node by its colour and the multiset of its
+successors' colours, until the partition stops changing. It has two
+directions. \emph{Invariance}: isomorphic graphs receive equal colours.
+\emph{Completeness} on a class: equal colours imply isomorphism. Invariance
+is easy and has been formalised in Lean before (Section~\ref{sec:related});
+this section is about completeness.
+
+\subsection{Colour refinement computes counting bisimilarity}
+
+\begin{theorem}[\lean{countingBisimilar_iff_cbIter},
+  \lean{countingBisimilar_iff_crRel_of_card}]
+\label{thm:cr}
+On a finite graph, the refinement that starts from $E$ and keeps a pair
+while its successors match bijectively inside the current relation
+computes $\cbis$ exactly, and stabilises within $|V|\cdot|W|$ rounds
+(\lean{exists_stable_le_card}). Colour refinement as implementations run it
+(same colour, and the same number of successors in every class) agrees
+with it round by round, and the first round at which the number of colour
+classes does not grow is already counting bisimilarity.
+\end{theorem}
+
+The last clause is the stopping rule of the kernel. Any equitable partition
+that refines the labels is a counting bisimulation
+(\lean{isCountingBisim_of_equitable}), which is what the run-time checker
+of Section~\ref{sec:kernels} tests.
+
+\subsection{Individualisation}
+
+To \emph{individualise} a node $a$ against $b$ is to restrict $E$ so that
+$a$ may be matched only with $b$ and conversely. A labelled graph $G$ is
+\emph{discrete after} a tuple $\bar a$ of its nodes when counting
+bisimilarity of $G$ with itself, with $\bar a$ individualised, is equality.
+This is a property of $G$ alone.
+
+\begin{theorem}[\lean{iso_iff_exists_tuple}]
+\label{thm:irk}
+If $G$ is discrete after $\bar a$, then for every $H$: $G \iso H$ under
+the labels iff for some tuple $\bar b$ of $H$ of the same length, counting
+bisimilarity with $\bar a$ individualised against $\bar b$ is the graph of
+a bijection.
+\end{theorem}
+
+For $|\bar a| = k$ this is $|W|^k$ refinements. Conversely, a finite graph
+that is discrete after a $k$-tuple has at most $|V|^k$ automorphisms
+(\lean{card_aut_le}), so the number of individualisations needed is at
+least $\log_n |\mathrm{Aut}(G)|$.
+
+\subsection{Local assembly}
+\label{sec:assembly}
+
+Discreteness is a strong requirement: a tree with two equal subtrees is
+never discrete, however many of its other nodes are pinned. What saves
+trees is that the matching below a matched pair can be chosen freely and
+independently.
+
+Say that $G$ is \emph{hanging after} $\bar a$ when, after individualising
+$\bar a$, every node that is not pinned to itself by refinement has exactly
+one parent and is reachable from a pinned node. A counting bisimulation
+$R$ between $G$ and $H$ is \emph{assemblable} when it is one-to-one on the
+pinned core and the same unique-parent and reachability conditions hold on
+both sides; each condition is checked at a node from its immediate
+neighbourhood.
+
+\begin{theorem}[\lean{iso_of_assemblable}, \lean{iso_iff_exists_assemblable}]
+\label{thm:hanging}
+An assemblable counting bisimulation between digraphs of any cardinality
+yields an isomorphism, built along its local successor bijections. If $G$
+is hanging after $\bar a$ then, for every $H$, $G\iso H$ iff some tuple
+$\bar b$ of $H$ makes counting bisimilarity assemblable.
+\end{theorem}
+
+The class contains the graphs of Theorem~\ref{thm:irk}
+(\lean{DiscreteAfter.hangingAfter}) and rooted out-trees with one
+individualisation (\lean{IsOutTree.hangingAfter}). For out-trees and
+forests the statement simplifies: two out-trees are isomorphic iff their
+roots are counting bisimilar (\lean{tree_iso_iff_countingBisimilar}), and
+two out-forests iff some bijection of their roots pairs counting bisimilar
+roots (\lean{forest_iso_iff_roots}). Plain bisimilarity does not suffice on
+trees (\lean{plain_bisim_insufficient_on_trees}).
+
+For undirected graphs a node sees its parent among its neighbours, so the
+condition is stated by layers. Let the \emph{layer} of a node be its
+distance from the pinned nodes. $G$ is \emph{layered after} $\bar a$ when
+each node outside layer~0 has a unique neighbour in the layer below, and
+every edge goes down one layer, into layer~0, or back to that parent.
+
+\begin{theorem}[\lean{iso_iff_exists_layered}]
+\label{thm:layered}
+If $G$ is layered after $\bar a$ then, for every $H$, $G \iso H$ iff some
+tuple $\bar b$ of $H$ makes counting bisimilarity, with layers added to the
+labels, satisfy the layered assembly conditions.
+\end{theorem}
+
+\begin{theorem}[\lean{tree_iso_iff}]
+\label{thm:tree}
+Let $T$ be a labelled undirected tree, finite or infinite, and $c$ any node
+of $T$. For every graph $H$: $T \iso H$ iff for some node $b$ of $H$,
+counting bisimilarity with $c$ individualised against $b$, and each node's
+distance from $c$ (respectively $b$) added to its label, satisfies the
+layered assembly conditions.
+\end{theorem}
+
+The fact is classical for finite trees \cite{aho1974,immerman1990}; the
+form here applies to an arbitrary $H$ and to trees of any cardinality. The
+proof uses Mathlib's \lean{SimpleGraph.IsTree}: uniqueness of paths gives
+each node a unique parent in the breadth-first layering, and adjacent nodes
+cannot lie at the same distance.
+
+\begin{theorem}[\lean{identified_of_layeredAfter}]
+\label{thm:amenable}
+Let $G$ be a finite undirected graph that is layered after the empty tuple
+and $H$ any finite undirected graph. Then $G \iso H$ under the labels iff
+the colour counts of the stable colouring of $G \uplus H$ agree on the two
+sides.
+\end{theorem}
+
+So colour refinement alone identifies these graphs; they are amenable in
+the sense of Arvind, K\"obler, Rattan and Verbitsky~\cite{arvind2017}. The
+proof transfers walks along the successor matchings and reverses them by
+symmetry to show that layers are invariant. Symmetry is needed: for
+directed graphs the local check is strictly stronger than the refinement,
+which sees successors only.
+
+% ===========================================================================
+\section{The compiler case}
+\label{sec:compiler}
+
+An instruction graph is rooted (at the program's results) and, without
+back edges, acyclic. Three features of real instruction graphs each make
+the bijection free.
+
+\subsection{Value numbering}
+
+A labelled graph is \emph{extensional} when bisimilar nodes are equal; in
+compiler terms, common subexpression elimination or global value numbering
+\cite{alpern1988} has run to a fixpoint.
+
+\begin{theorem}[\lean{iso_iff_roots_bisimilar}, \lean{gvn_iso_iff_root_bisimilar}]
+\label{thm:gvn}
+If $G$ and $H$ are extensional and every node is reachable from the roots,
+then a root-preserving isomorphism under the labels exists iff the roots
+are bisimilar. For arbitrary rooted $G$ and $H$, the quotients by
+bisimilarity are extensional, and they are isomorphic by a root-preserving
+isomorphism iff the roots of $G$ and $H$ are bisimilar.
+\end{theorem}
+
+Neither finiteness nor acyclicity is assumed. The underlying fact is the
+uniqueness of the bisimulation collapse \cite{aczel1988}; what is checked
+here is the statement for labelled digraphs, tied to
+Theorem~\ref{thm:iso}.
+
+\subsection{One pass on acyclic graphs}
+
+\begin{theorem}[\lean{bisimilar_iff_setSig}, \lean{countingBisimilar_iff_countSig}]
+\label{thm:rank}
+On a graph with no infinite forward path, colour each node by a function of
+its label and the set (respectively multiset) of its successors' colours.
+If the function is injective on these signatures, two nodes have the same
+colour iff they are bisimilar (respectively counting bisimilar).
+\end{theorem}
+
+The colouring is computed in one pass from the sinks; this is rank-based
+bisimulation \cite{dovier2004}. The proof is split the way a hashing
+implementation needs. \emph{No wrong splits}, that bisimilar nodes get
+equal colours, holds for \emph{any} function of the signature, hash
+collisions included. \emph{No wrong merges} needs injectivity, which a
+run-time checker tests (Section~\ref{sec:kernels}).
+
+\subsection{Ordered, commutative and mixed operands}
+
+The operands of most instructions are positional. Label each edge with its
+operand position, at most one edge per position. A rooted graph is then
+deterministic.
+
+\begin{theorem}[\lean{portIso_iff}, \lean{portIso_unique}]
+\label{thm:ports}
+If every node of $G$ is reachable from the root $r$, there is an
+isomorphism of port graphs with $r \mapsto s$ iff the pairs reached by
+following equal ports in parallel from $(r,s)$ agree on labels and present
+ports, and form the graph of a bijection. There is at most one such
+isomorphism.
+\end{theorem}
+
+Agreement alone is bisimilarity (\lean{portBisimilar_iff}); the bijection
+check is what separates a shared subexpression from a duplicated one. No
+value numbering and no search are needed.
+
+Commutative instructions take a multiset of operands. Compilers sort such
+operands by value number, and this is exact:
+
+\begin{theorem}[\lean{mixedIso_iff_canon}, \lean{MixedIso.ofCanon}]
+\label{thm:mixed}
+Sort the operands of each commutative node by a key that every isomorphism
+preserves. If no two distinct operands of a commutative node have equal
+keys, the graphs are isomorphic (with commutative operands as multisets)
+iff the sorted graphs are isomorphic as port graphs. The ``if'' direction
+holds with no condition on ties.
+\end{theorem}
+
+Keys that agree on counting bisimilar nodes are invariant
+(\lean{key_invariant_of_countingBisimilar}); so are, on an acyclic graph,
+order-aware signatures that hash ordered operands in order and commutative
+ones as a multiset (\lean{key_invariant_of_mixedWellDefined}), and keys
+refined by a node's users, with the operand position at ordered users
+(\lean{key_invariant_of_portedDown}). After value numbering there are no
+ties (\lean{noTies_of_extensional}). When ties remain, individualising one
+tied node and trying each candidate is exact (\lean{mixedIso_iff_mark});
+candidates in one automorphism orbit succeed or fail together
+(\lean{mark_of_automorphism}), so when tied nodes are twins a single
+candidate decides (\lean{mixedIso_iff_mark_of_twins}). We prove no
+polynomial bound on this search in general.
+
+\subsection{Local canonicalisation}
+
+Often $E$ is ``the same instruction up to respelling'', such as
+$\mathit{gt}\;x\;y$ against $\mathit{lt}\;y\;x$. A \emph{local
+canonicaliser} rewrites an instruction to a canonical form by looking at
+the instruction alone, permuting its operand positions without inspecting
+which nodes the operands are.
+
+\begin{theorem}[\lean{nfIso_iff_portIso}, \lean{nfIso_iff_traversal}]
+With $E$ defined as ``equal canonical forms'', isomorphism under $E$ is
+port isomorphism of the canonicalised graphs, hence one traversal by
+Theorem~\ref{thm:ports}.
+\end{theorem}
+
+\subsection{Any observation, any \texorpdfstring{$E$}{E}}
+
+The results of this section share one pattern, which we state once. A
+\emph{shape} says what a node observes of its successors and when two
+observations count as the same; sets, multisets, tuples and the mixed case
+are instances, and so is the shape that compares labels by an arbitrary
+equivalence $E$ (\lean{eShape_regular}). For every regular shape, one pass
+from the sinks decides behavioural equivalence (\lean{behEq_iff_key}), the
+keys are preserved by every homomorphism (\lean{key_invariant_of_hom}), and
+on value-numbered rooted graphs an isomorphism exists iff the root keys
+are equal (\lean{rooted_shapeIso_iff}); such graphs are rigid
+(\lean{hom_unique}). This is the acyclic one-pass case of coalgebraic
+partition refinement \cite{dorsch2017,wissmann2020}, with ``same
+observation'' as a parameter; it is not new mathematics.
+
+When two graphs differ, the difference can be located:
+
+\begin{theorem}[\lean{exists_local_mismatch}]
+\label{thm:mismatch}
+If some key of one graph is absent from the other, there is a node all of
+whose successors have partners in the other graph while its own observation
+matches no node there.
+\end{theorem}
+
+So the first mismatch reported is at an instruction, not somewhere below
+it.
+
+% ===========================================================================
+\section{Regions, loops and program transformations}
+\label{sec:regions}
+
+The results above are about graphs. This section is about the step from a
+program over named locations to its graph, for a generic region-structured
+IR chosen to exercise the approach: four instructions (\textit{copy},
+\textit{compute}, \textit{transform}, \textit{loop}), no branches, nested
+loops, and a machine with as many registers and as much memory as a
+program asks for.
+
+\paragraph{Translation.} There is a node per instruction; its operands are
+the instructions that last wrote its sources, in source order, preceded by
+the entry node of the enclosing region. A region (the program, a loop, or a
+group of instructions that may be emitted in any order) has an entry node
+and an exit node; the exit takes the region's sinks as a multiset, and
+exits are the only commutative nodes. A value carried round a loop is a
+\emph{carry} node that the body reads, closed by a \emph{latch} node at the
+end of the body. No back edge is needed, so the graph of a program with
+loops stays acyclic and the one-pass results of Section~\ref{sec:compiler}
+apply to it. The device is that of the RVSDG's theta
+nodes~\cite{reissmann2020}.
+
+Locations disappear in the translation. We prove that they disappear
+correctly, on Lean models of it.
+
+\begin{theorem}[\lean{translate_rename}]
+For straight-line code, renaming locations by an injective map gives the
+same graph, node for node.
+\end{theorem}
+
+Register allocation is not injective: registers are reused. Write a program
+over values and let an \emph{allocation} map values to locations. For
+straight-line code the allocation is \emph{valid} when every source an
+instruction reads is the value its location holds at that point. Across
+loops, validity (\lean{ValidL}) has two more clauses: a loop body does not
+write the location of a value it reads but never writes (the register of a
+loop-invariant value is not reused inside the loop), and at the end of a
+loop body every carried value is in its location.
+
+\begin{theorem}[\lean{translate_alloc}, \lean{translateL_alloc},
+  \lean{translateL_two_allocs}]
+\label{thm:alloc}
+A valid allocation leaves the graph of a program unchanged, node for node,
+at any loop nesting depth. Hence two valid allocations of one program give
+equal graphs, however differently they reuse locations.
+\end{theorem}
+
+\paragraph{Reordering.} Two instructions are \emph{independent} when
+neither writes a location the other reads or writes. Reordering generated
+by swapping adjacent independent instructions is the equivalence of
+Mazurkiewicz traces~\cite{mazurkiewicz1987}.
+
+\begin{theorem}[\lean{reorder_giso}, \lean{reorder_keys_multiset}]
+\label{thm:reorder}
+For straight-line code, with reuse of locations allowed, programs related
+by swaps of adjacent independent instructions have isomorphic graphs, by
+an explicit permutation of node numbers. With each node labelled by the
+term it computes, the two graphs have the same labels with the same
+multiplicities.
+\end{theorem}
+
+Inside a loop a swap also moves the carry and latch nodes, so for regions
+we name a node after what produced it (the instruction, the region it
+opens or closes, or the carried location of a loop) and take a graph to be
+a multiset of named nodes.
+
+\begin{theorem}[\lean{instrStep_comm}, \lean{runN_move}, \lean{reorder_graphN}]
+\label{thm:reorderN}
+In the named model, the graph of a program is unchanged by (i)~swapping
+adjacent independent instructions at any nesting depth, including among
+the members of a group, and (ii)~moving an instruction across a whole
+block of loops and groups all of whose instructions are independent of it.
+\end{theorem}
+
+For graphs that do have cycles, an isomorphism carries strongly connected
+components onto components, so isomorphic graphs have isomorphic
+condensations, and the condensation is acyclic (\lean{Iso.condensation},
+\lean{condensation_antisymm}). A bisimulation that is a map sends each
+component into one component (\lean{sc_map_of_functional_bisim}); a
+bisimulation that is not a map need not preserve components.
+
+% ===========================================================================
+\section{Verified kernels and checked results}
+\label{sec:kernels}
+
+The algorithms are implemented as kernels in Pia~\cite{pia}, whose compiler
+discharges every proof obligation of a function (array bounds, integer
+overflow, termination, stated postconditions and cost bounds) before it
+compiles it. All kernels are proved memory safe and overflow free on every
+input, 1{,}451 goals in total, and each has a proved bound on its loop
+iterations (Table~\ref{tab:kernels}).
+
+\begin{table}[!htb]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+Kernel & Computes & Proved bound \\
+\midrule
+\lean{topo_sinks_first} & a sinks-first order (Kahn) & $3n+m$ \\
+\lean{rank_colours} & one-pass colours, Thm.~\ref{thm:rank} & $3n+m$ \\
+\lean{rank_colours_mixed} & order-aware keys & $3n+m$ \\
+\lean{rank_users_ported} & keys refined by users and positions & $2n+m$ \\
+\lean{port_iso} & the traversal of Thm.~\ref{thm:ports} & $3n+m$ \\
+\lean{canon_operands} & sorting of commutative operands, Thm.~\ref{thm:mixed} & $n+67m$ \\
+\lean{canon_rank} & local canonicalisation and keys & $3n+3m$ \\
+\lean{check_alloc} & validity of an allocation, straight-line &
+  $\ell + n + r$ \\
+\bottomrule
+\end{tabularx}
+\caption{Kernels with proved bounds on loop iterations, for $n$ nodes or
+instructions, $m$ edges, $\ell$ locations and $r$ reads. The bound for
+\texttt{canon\_operands} reflects a fixed 64-way sort; wider commutative
+nodes fall back to an unverified path.}
+\label{tab:kernels}
+\end{table}
+
+The refinement kernels compare 64-bit hashes, so they are not proved to
+compute their specification. Their \emph{results} are checked instead.
+
+\begin{itemize}[leftmargin=*]
+\item \emph{No wrong merges, checked.} The kernel
+  \lean{check_equitable} is proved to accept a colouring only when its
+  postconditions hold, and those postconditions make ``same colour'' a
+  counting bisimulation that respects the labels
+  (\lean{isCountingBisim_of_cert}).
+\item \emph{No wrong splits, proved for any hash.} Rounds whose new colour
+  is a function of the old colour and a commutative sum of hashed
+  successor colours never separate counting bisimilar nodes, whatever the
+  collisions (\lean{countingBisimilar_le_of_rounds}). The kernel
+  \lean{check_round} accepts a round only if it has this form
+  (\lean{no_wrong_splits}).
+\item Together: a run accepted by both checkers returns exactly counting
+  bisimilarity (\lean{blocks_exact}).
+\item The traversal's answer is a map that the proved checker
+  \lean{check_port_iso} accepts only if it is an isomorphism of the port
+  graphs (\lean{portIso_of_cert}).
+\end{itemize}
+
+The step from a Pia postcondition to the hypotheses of the corresponding
+Lean theorem is a manual transcription, field for field. It is the one
+place where the two developments are joined by reading and not by a
+checker.
+
+% ===========================================================================
+\section{Evaluation}
+\label{sec:eval}
+
+All numbers in this section are measurements, not proofs. \todo{State the
+machine, the compiler build and the number of runs for each timing.}
+Timings varied by about a factor of two between runs.
+
+\paragraph{Agreement.} The decision procedures for
+Theorems~\ref{thm:irk}, \ref{thm:hanging}, \ref{thm:layered}
+and~\ref{thm:tree} agree with brute-force isomorphism on 600 to 1{,}200
+small graphs each, and with known truth or VF2++~\cite{juttner2018} on
+1{,}230 pairs with up to 1{,}600 nodes, with no disagreement. The port
+traversal agrees with brute force on 1{,}500 small pairs, 18 of which are
+bisimilar but not isomorphic. With mixed operands, 2{,}000 small pairs all
+agree with brute force; 27 tie after one pass and 10 still need an
+individualisation once keys also look at users. All 1{,}252 undirected
+graphs on at most 7 nodes were checked against
+Theorem~\ref{thm:amenable}.
+
+\paragraph{Scale.} On a random acyclic graph with $10^6$ nodes and
+$3.2\cdot 10^6$ edges, the sinks-first order and the one-pass colouring
+take about 70\,ms each, against about 200\,ms for refinement to the
+fixpoint, with the same partition. The port traversal on $10^6$ nodes and
+$2.7\cdot 10^6$ edges takes 173\,ms, or 252\,ms with its certificate.
+Checking an equitable-partition certificate with 600{,}000 edge slots
+takes 3.5\,ms.
+
+\paragraph{BERT on the region IR.} We laid BERT over the IR of
+Section~\ref{sec:regions} and emitted it twice. ``Compiler A'' gives every
+value its own register. ``Compiler B'' keeps weights in memory, reuses
+registers, respells one instruction with its operands reversed, and
+reorders the members of each group. Table~\ref{tab:bert} gives the result.
+Every case is decided by one key pass with no search, and every returned
+correspondence was checked directly against the two graphs. The times
+include translating both programs in Python, which dominates the largest
+case. Two seeded faults, one attention head reading another head's
+operand and a missing layer, are each reported at the instruction where
+they occur.
+
+\begin{table}[!htb]
+\centering
+\small
+\begin{tabular}{@{}lrllr@{}}
+\toprule
+Model & Instr. & Locations (A) & Locations (B) & Time \\
+\midrule
+BERT-base, layers written out & 1{,}773 & 1{,}664 reg. & 49 reg.\ + 508 mem. & 12\,ms \\
+BERT-large, layers written out & 4{,}497 & 4{,}280 reg. & 65 reg.\ + 1{,}300 mem. & 28\,ms \\
+BERT-base, one loop over layers & 200 & 187 reg. & 137 reg.\ + 46 mem. & 2\,ms \\
+96 layers of 64 heads & 64{,}041 & & & 0.43\,s \\
+\bottomrule
+\end{tabular}
+\caption{Two encodings of each model, matched instruction for
+instruction. All pairs are isomorphic.}
+\label{tab:bert}
+\end{table}
+
+\paragraph{Allocation and reordering.} On 1{,}000 random programs with
+5{,}510 loops, three allocators (one location per value, and two reuse
+orders needing about 40\% of the locations) are accepted by the validity
+kernel and give graphs equal node for node; the same allocators without
+the loop-invariant rule are rejected in 1{,}693 of 2{,}000 cases, each
+with a different graph. Of 8{,}000 random merges of location names, the
+3{,}286 valid ones all give an equal graph and none of the 4{,}714 invalid
+ones does. The validity kernel takes 39\,ms on $1.27\cdot 10^6$ tokens
+with 134{,}262 loops. On 300 programs with loops, 39{,}985 swaps of
+independent instructions and 2{,}756 moves of an instruction across a
+loop all compare as isomorphic.
+
+% ===========================================================================
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Formalised isomorphism and refinement.} Bankovi\'c, Drecun and
+Mari\'c~\cite{bankovic2023} verify McKay and Piperno's canonical labelling
+scheme~\cite{mckay2014} in Isabelle/HOL as a proof system with checkable
+certificates of isomorphism and non-isomorphism. That result covers all
+graphs and describes a search; it does not say on which classes refinement
+alone, or with a bounded number of individualisations, decides. Lean~4
+developments about Weisfeiler--Leman refinement that we are aware of
+\cite{formalpapers,atlaslean} prove invariance of the colouring; we found
+no Lean proof of completeness for any class. Coste, Csik\'os and
+Viennot~\cite{coste2026} show that colour refinement distinguishes
+connected outerplanar graphs after one individualisation, with part of the
+argument formalised in Rocq.
+
+\paragraph{Colour refinement.} The graphs that colour refinement
+identifies are characterised by Arvind et al.~\cite{arvind2017}; the
+$O((m+n)\log n)$ bound goes back to Cardon and
+Crochemore~\cite{cardon1982} and Paige and Tarjan~\cite{paigetarjan1987},
+and Berkholz, Bonsma and Grohe~\cite{berkholz2017} make it canonical with
+a matching lower bound. No fixed number of individualisations suffices in
+general: the graphs of Cai, F\"urer and Immerman~\cite{cai1992} defeat
+refinement of every fixed dimension, and Neuen and
+Schweitzer~\cite{neuen2018} give an exponential lower bound for
+individualisation--refinement algorithms.
+
+\paragraph{Partition refinement.} Rank-based bisimulation on acyclic
+graphs is due to Dovier, Piazza and Policriti~\cite{dovier2004}; our
+hashed rounds are the signature refinement of Blom and
+Orzan~\cite{blom2005}. Generic partition refinement over the type of
+observation is developed coalgebraically
+\cite{dorsch2017,wissmann2020,jacobs2023}, including certificates of
+inequivalence~\cite{wissmann2021}. Our first-mismatch report gives a
+place, not a distinguishing formula, and is weaker.
+
+\paragraph{Compilers.} Value numbering as a partition of a value graph is
+due to Alpern, Wegman and Zadeck~\cite{alpern1988}, and congruence closure
+for common subexpressions to Downey, Sethi and Tarjan~\cite{downey1980}.
+Tristan, Govereau and Morrisett~\cite{tristan2011} validate LLVM
+optimisations by building one hash-consed value graph for both functions
+and normalising it; equivalence up to sharing on acyclic graphs is their
+method, and their rule rewriting \textit{gt} to \textit{lt} is our
+one-for-one respelling. They handle a real compiler, memory, branches and
+one-for-several rewrites, which we do not; we add an
+instruction-for-instruction correspondence, a located first mismatch,
+group order as a multiset, loops kept acyclic, and proved cost bounds.
+Equality saturation~\cite{stepp2011} addresses one-for-several rewrites.
+Regions with loop variables are those of the RVSDG~\cite{reissmann2020}.
+Hashing modulo a context-dependent equivalence~\cite{maziarz2021} and
+unique representation of cyclic terms~\cite{mauborgne2000} are instances
+of ``$E$ is a parameter'' that our local canonicaliser does not cover. For
+machine-learning compute graphs, published tools decide semantic
+equivalence with SMT~\cite{bang2022} or equality
+saturation~\cite{zulkifli2025} at far greater generality; the BERT
+experiment here is a fast structural pre-check, not a competitor.
+
+% ===========================================================================
+\section{Limitations and open problems}
+\label{sec:limits}
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{The translation is not verified end to end.} The
+  program-to-graph translation used in the measurements is Python. The
+  Lean models of it cover instructions and loops; that they and the
+  Python are the same translation is compared on outputs only. For
+  allocation only one direction is proved: a valid allocation gives an
+  equal graph.
+\item \textbf{Two models of regions.} The numbered model of
+  Theorem~\ref{thm:alloc} and the named model of
+  Theorem~\ref{thm:reorderN} are separate definitions; that they agree up
+  to naming is not proved. In the named model a region's exit takes its
+  operands from a function of the multiset of the region's nodes, which
+  builds commutativity of the exit into the type.
+\item \textbf{Reordering.} Swapping two whole regions with each other is
+  tested but not proved. That every topological order of the dependency
+  graph is reached by adjacent swaps is the standard fact about traces
+  and is not formalised here.
+\item \textbf{Kernels.} The hashing kernels are checked, not proved to
+  compute their specification; the round checks cover counting
+  refinement, not yet every signature kernel. That the allocation kernel
+  for loops decides exactly \lean{ValidL} is tested (13{,}000 allocations),
+  not proved. Commutative nodes with more than 64 operands use an
+  unverified fallback.
+\item \textbf{Search.} With ties and no symmetry, the individualisation
+  search has no proved polynomial bound, and cannot have one in general
+  unless graph isomorphism is easy. Past a fixed limit the implementation
+  answers ``tie'', never a wrong answer.
+\item \textbf{Scope of the IR.} No branches, no memory aliasing, loop
+  counts start at one, and one instruction for several is not modelled.
+\item \textbf{Baselines.} We have not run nauty, Traces or a coalgebraic
+  refiner on our workloads.
+\end{itemize}
+
+% ===========================================================================
+\section{Conclusion}
+
+With the compatibility relation $E$ held fixed, isomorphism is exactly
+bisimulation whose matching is a bijection. Read as a programme, this says
+that deciding isomorphism on a class is a matter of showing that the
+greatest counting bisimulation, a polynomial-time object, already
+determines a bijection there. We have carried that out, with machine-checked
+proofs, for a hierarchy of classes that ends in the graphs compilers
+produce: rooted, acyclic, with positional operands and a few commutative
+ones, where the price of the bijection is one traversal.
+
+\paragraph{Artifact.} The Lean development (40 files, about 8{,}400
+lines), the Pia kernels, the Python drivers and the measurements are at
+\url{https://github.com/deanberris/meta-graph-equivalence} under the
+Apache-2.0 licence. \todo{Pin a commit or release tag, and archive it
+(for example on Zenodo) for the submitted version.} A continuous
+integration job builds the proofs and checks that every declaration is
+free of \texttt{sorry} and uses only the three standard axioms.
+
+\paragraph{Acknowledgements.} \todo{Thank the reviewers of the original
+implementation here, or list them as authors, once each has consented to
+being named.} The Lean proofs, the Pia kernels and the text of this paper
+were developed with the help of an AI coding assistant, under the
+direction of the first author, who takes responsibility for the content.
+\todo{Adjust this statement to the venue's policy on AI-assisted work.}
+Every formal claim is checked by the Lean kernel or by the Pia verifier,
+independently of how its proof was found.
+
+\bibliographystyle{plainurl}
+\bibliography{refs}
+
+% ===========================================================================
+\appendix
+\section{Where each theorem is proved}
+\label{app:index}
+
+Table~\ref{tab:index} maps the numbered results to source files in the
+directory \file{MetaGraph/}. The repository's \file{README.md} lists every
+headline declaration.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+Result & Files \\
+\midrule
+Section~\ref{sec:prelim} & \file{Basic}, \file{Counting}, \file{Difunctional} \\
+Theorem~\ref{thm:iso} and Section~\ref{sec:iso} & \file{IsoBisim},
+  \file{Counterexample}, \file{Counting}, \file{Saturation},
+  \file{Abstraction}, \file{EAware} \\
+Theorem~\ref{thm:cr} & \file{Refinement}, \file{ColourRefinement} \\
+Theorem~\ref{thm:irk} & \file{Discrete}, \file{IRDepth}, \file{IRBounds} \\
+Theorem~\ref{thm:hanging} & \file{Hanging}, \file{Trees}, \file{Forests} \\
+Theorems~\ref{thm:layered}, \ref{thm:tree} & \file{Layered}, \file{Rooted} \\
+Theorem~\ref{thm:amenable} & \file{Amenable} \\
+Theorem~\ref{thm:gvn} & \file{Extensional} \\
+Theorem~\ref{thm:rank} & \file{RankRefinement} \\
+Theorem~\ref{thm:ports} & \file{Ports}, \file{PortSpec} \\
+Theorem~\ref{thm:mixed} and ties & \file{Mixed}, \file{MixedTies},
+  \file{MixedSearch}, \file{Twins}, \file{PortedUsers} \\
+Local canonicalisation, shapes & \file{LocalCanon}, \file{Shape},
+  \file{ShapeEquiv} \\
+Theorem~\ref{thm:mismatch} & \file{Mismatch} \\
+Renaming and Theorem~\ref{thm:alloc} & \file{Rename}, \file{Alloc}, \file{AllocLoops} \\
+Theorems~\ref{thm:reorder}, \ref{thm:reorderN} & \file{Reorder},
+  \file{ReorderRegions}, \file{SCC} \\
+Section~\ref{sec:kernels} & \file{KernelSpec}, \file{RoundSpec},
+  \file{PortSpec}; kernels in \file{bench/pia/Bisim.pia} \\
+\bottomrule
+\end{tabularx}
+\caption{Index of results.}
+\label{tab:index}
+\end{table}
+
+\end{document}
