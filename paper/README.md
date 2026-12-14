@@ -18,6 +18,13 @@ is not kept in the repository.
 - Every theorem the paper names is a declaration in `MetaGraph/`. A claim
   goes in the paper only as proved (in Lean or Pia), measured, or cited,
   as in the rest of the repository.
+- **Self-contained.** The paper is written for a reader with neither Lean
+  nor access to this repository. Each definition and result is stated in
+  ordinary notation, each result has a proof or a proof sketch that
+  follows the Lean proof, and a `Lean:` line (the `\mc` macro) names the
+  declarations it transcribes. When a Lean statement changes, change the
+  statement in the paper with it: the transcription is by hand and no
+  tool checks it.
 - **Authors.** The first author is fixed. Nobody else is named, as an
   author or in the acknowledgements, until they have agreed to it.
 - Red notes in the PDF are open items. `\draftfalse` in `main.tex` hides
