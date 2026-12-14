@@ -35,15 +35,28 @@
 \newcommand{\file}[1]{\texttt{#1}}
 \newcommand{\iso}{\cong}
 \newcommand{\bis}{\sim}
-\newcommand{\cbis}{\sim_{\#}}
+\newcommand{\cbis}{\simeq}
 \newcommand{\Adj}{\to}
 \newcommand{\IR}{\mathrm{IR}}
+\newcommand{\rto}{\to^{*}}
+\newcommand{\N}{N}
+\newcommand{\ind}[2]{[#1 \mapsto #2]}
+\newcommand{\set}[1]{\{#1\}}
+\newcommand{\card}[1]{\lvert #1\rvert}
+\newcommand{\lay}{\lambda}
+\newcommand{\dist}{\mathrm{dist}}
+\newcommand{\nf}{\mathrm{nf}}
+\newcommand{\tr}{\mathcal{T}}
+\newcommand{\upd}[2]{[#1 \mapsto #2]}
+% The line that names the Lean declarations behind a numbered result.
+\newcommand{\mc}{\par\smallskip\noindent{\upshape\small\textsf{Lean:}}\ \small\upshape\raggedright}
 
 \theoremstyle{plain}
 \newtheorem{theorem}{Theorem}
 \newtheorem{proposition}[theorem]{Proposition}
 \theoremstyle{definition}
 \newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
 \theoremstyle{remark}
 \newtheorem{remark}[theorem]{Remark}
 
@@ -173,6 +186,21 @@ and depends only on the axioms \texttt{propext}, \texttt{Quot.sound} and
   theorems.
 \end{enumerate}
 
+\paragraph{How to read this paper.}
+The paper is self-contained: no knowledge of Lean and no access to the
+source is needed to read it. Every definition and every result is stated
+in ordinary mathematical notation, and every result is followed by a proof
+or a proof sketch that follows the structure of the formal proof. A line
+beginning ``\textsf{Lean:}'' after a statement names the declarations in
+the Lean development that the statement transcribes. ``Machine-checked''
+means that the Lean kernel has accepted a complete formal proof of the
+named declaration, with no step left as an assumption. Two things are
+\emph{not} machine-checked, and the reader should weigh them accordingly:
+the transcription of the formal statements into the notation of this
+paper, which was done by hand, and the proof sketches, which are
+explanations and not the proofs themselves. Where a statement here is
+less general than the formal one, we say so.
+
 \paragraph{What is not claimed.}
 That these classes are decidable in polynomial time is classical
 \cite{aho1974,arvind2017}. The generalisation over observations is a
@@ -188,100 +216,277 @@ is and is not proved about it.
 \section{The meta-graph}
 \label{sec:prelim}
 
-A \emph{digraph} $G$ on a type $V$ is a relation $\Adj$ on $V$; no
-finiteness is assumed unless stated. Throughout, $G$ is a digraph on $V$,
-$H$ a digraph on $W$, and $E \subseteq V \times W$ is the
-\emph{equivalence function}: $E(a,b)$ says that $a$ may be matched with
-$b$. For graphs labelled by $\kappa_1 : V \to L$ and $\kappa_2 : W \to L$
-the usual choice is $E(a,b) \iff \kappa_1(a) = \kappa_2(b)$, but $E$ need
-not come from labels.
+\paragraph{Notation.}
+A \emph{digraph} $G$ on a set $V$ is a binary relation on $V$; we write
+$a \Adj a'$, or $a \to_G a'$ when the graph must be named, for an edge.
+Self-loops are allowed, parallel edges are not, and no finiteness is
+assumed unless stated. $\N_G(a) = \set{a' : a \Adj a'}$ is the set of
+\emph{successors} of $a$, a \emph{parent} of $a'$ is a node $a$ with
+$a \Adj a'$, and $\rto$ is the reflexive transitive closure of $\Adj$
+(reachability). An undirected graph is a digraph whose edge relation is
+symmetric.
+
+Throughout, $G$ is a digraph on $V$, $H$ a digraph on $W$, and
+$E \subseteq V \times W$ is the \emph{equivalence function}: $E(a,b)$ says
+that $a$ may be matched with $b$. Nothing is assumed of $E$. For graphs
+labelled by $\kappa_1 : V \to L$ and $\kappa_2 : W \to L$ the usual choice
+is \emph{equality of labels},
+\[
+  E_{\kappa}(a,b) \iff \kappa_1(a) = \kappa_2(b),
+\]
+and ``under the labels'' below means ``under $E_\kappa$''.
 
 \begin{definition}[Meta-graph]
-The meta-graph of $G$ and $H$ under $E$ is the digraph on $V \times W$ with
-$(a,b) \Adj (a',b')$ iff $E(a,b)$, $a \Adj a'$ and $b \Adj b'$.
+\label{def:meta}
+The \emph{meta-graph} of $G$ and $H$ under $E$ is the digraph on
+$V \times W$ with
+\[
+  (a,b) \Adj (a',b') \iff E(a,b) \;\wedge\; a \to_G a' \;\wedge\; b \to_H b' .
+\]
 With $E$ everywhere true it is the tensor product $G \times H$.
+\mc \lean{metaGraph}.
 \end{definition}
 
 \begin{definition}[Bisimulation and isomorphism under $E$]
-A relation $R \subseteq V \times W$ is a \emph{bisimulation under $E$} when
-$R \subseteq E$ and, for every $(a,b) \in R$, each edge $a \Adj a'$ is
-matched by some $b \Adj b'$ with $(a',b') \in R$, and each edge
-$b \Adj b'$ by some $a \Adj a'$ with $(a',b') \in R$. Nodes are
-\emph{bisimilar under $E$}, written $a \bis b$, when some bisimulation
-under $E$ relates them. An \emph{isomorphism under $E$} is a bijection
-$f : V \to W$ with $a \Adj a' \iff f(a) \Adj f(a')$ and $E(a, f(a))$ for
-all $a$; we write $G \iso_E H$ when one exists.
+\label{def:bisim}
+A relation $R \subseteq V \times W$ is a \emph{bisimulation under $E$}
+when, for every $(a,b) \in R$,
+\begin{enumerate}[leftmargin=*,nosep]
+\item $E(a,b)$;
+\item (\emph{forth}) for every $a \Adj a'$ there is $b \Adj b'$ with
+  $(a',b') \in R$;
+\item (\emph{back}) for every $b \Adj b'$ there is $a \Adj a'$ with
+  $(a',b') \in R$.
+\end{enumerate}
+Nodes $a$ and $b$ are \emph{bisimilar under $E$}, written $a \bis_E b$ or
+$a \bis b$, when some bisimulation under $E$ contains $(a,b)$. An
+\emph{isomorphism under $E$} is a bijection $f : V \to W$ such that
+\[
+  a \Adj a' \iff f(a) \Adj f(a') \quad\text{for all } a, a' \in V,
+  \qquad\text{and}\qquad E(a, f(a)) \quad\text{for all } a \in V .
+\]
+We write $G \iso_E H$ when one exists. Under $E_\kappa$ this is a
+label-preserving isomorphism, and with $E$ everywhere true an isomorphism
+of digraphs.
+\mc \lean{IsBisim}, \lean{Bisimilar}, \lean{Iso}.
 \end{definition}
 
-A set $R$ of meta-nodes is \emph{closed} when it lies inside $E$ and every
-$G$-edge and every $H$-edge out of a member of $R$ is the projection of a
-meta-edge into $R$.
+A set $R \subseteq V \times W$ of meta-nodes is \emph{closed} when every
+$(a,b) \in R$ satisfies $E(a,b)$; for every $a \to_G a'$ there is a
+meta-edge $(a,b) \Adj (a',b')$ with $(a',b') \in R$; and for every
+$b \to_H b'$ there is a meta-edge $(a,b) \Adj (a',b')$ with
+$(a',b') \in R$.
 
-\begin{proposition}[\lean{isBisim_iff_isMetaClosed}, \lean{isBisim_bisimilar}]
-The bisimulations under $E$ are exactly the closed sets of meta-nodes, and
-bisimilarity is the greatest of them.
+\begin{proposition}
+\label{prop:closed}
+A relation is a bisimulation under $E$ if and only if it is a closed set
+of meta-nodes. The relation $\bis_E$ is itself a bisimulation under $E$,
+and so is the greatest one.
+\mc \lean{isBisim_iff_isMetaClosed}, \lean{isBisim_bisimilar}.
 \end{proposition}
+\begin{proof}
+A meta-edge out of $(a,b)$ with target $(a',b')$ is, by
+Definition~\ref{def:meta}, the conjunction of $E(a,b)$, $a \Adj a'$ and
+$b \Adj b'$; since $E(a,b)$ holds on $R$, ``some $b \Adj b'$ with
+$(a',b') \in R$'' and ``some meta-edge $(a,b) \Adj (a',b')$ into $R$'' say
+the same thing. For the second claim, if $a \bis b$ through a bisimulation
+$R$ and $a \Adj a'$, then $R$ supplies $b \Adj b'$ with $(a',b') \in R$,
+hence $a' \bis b'$; symmetrically for \emph{back}.
+\end{proof}
 
 So computing bisimilarity under $E$ is a computation on the meta-graph
-alone. When $E$ is \emph{difunctional}, which is the same as arising from
-labels (\lean{difunctional_iff_exists_labels}), bisimilarity inside $E$ is
-labelled bisimilarity on the disjoint union $G \uplus H$
-(\lean{bisimilar_iff_sum}), the setting of Paige and
-Tarjan~\cite{paigetarjan1987}; the meta-graph is needed as such only for
-relations $E$ that are not of this form.
+alone. For many $E$ the meta-graph need not be built:
+
+\begin{proposition}[When $E$ comes from labels]
+\label{prop:difunctional}
+Call $E$ \emph{difunctional} when $E(a,b)$, $E(a',b)$ and $E(a',b')$ imply
+$E(a,b')$.
+\begin{enumerate}[leftmargin=*,nosep]
+\item $E$ is difunctional if and only if $E = E_\kappa$ for some labellings
+  $\kappa_1 : V \to L$ and $\kappa_2 : W \to L$.
+\item For such labellings, $a \bis_{E_\kappa} b$ if and only if $a$ and
+  $b$ are bisimilar in the single labelled digraph $G \uplus H$ (the
+  disjoint union, labelled by $\kappa_1$ on $V$ and $\kappa_2$ on $W$).
+\end{enumerate}
+\mc \lean{difunctional_iff_exists_labels}, \lean{bisimilar_iff_sum}.
+\end{proposition}
+\begin{proof}[Proof sketch]
+(1) Equality of labels is difunctional by transitivity of equality.
+Conversely label $a \in V$ by its row $\set{b' : E(a,b')}$, and label
+$b \in W$ by the row of any $a$ with $E(a,b)$, or by one spare label if
+there is no such $a$. Difunctionality says exactly that two nodes of $V$
+with a common $E$-partner have equal rows, which makes the label of $b$
+independent of the choice and makes $E$ equality of these labels. (2) A bisimulation between $G$ and $H$ is a
+bisimulation of $G \uplus H$ with itself that happens to relate only
+$V$ to $W$. Conversely, restrict a bisimulation of $G \uplus H$ to
+$V \times W$: an edge out of a node of $V$ stays in $V$ and is answered by
+an edge out of a node of $W$, which stays in $W$.
+\end{proof}
+
+Part~2 is the setting of Paige and Tarjan~\cite{paigetarjan1987}:
+bisimilarity is the coarsest stable partition of one labelled graph. The
+meta-graph is needed as such only for relations $E$ that are not
+difunctional, for instance ``$a$ may stand for $b$'' when this is not
+transitive across the two sides.
 
 \begin{definition}[Counting bisimulation]
-$R$ is a \emph{counting bisimulation under $E$} when $R \subseteq E$ and
-for every $(a,b)\in R$ there is a bijection between the successors of $a$
-and the successors of $b$ that sends each successor to an $R$-related one.
-We write $a \cbis b$ for the greatest such relation.
+\label{def:cbisim}
+$R \subseteq V \times W$ is a \emph{counting bisimulation under $E$} when,
+for every $(a,b)\in R$, $E(a,b)$ holds and there is a bijection
+$\sigma : \N_G(a) \to \N_H(b)$ with $(x, \sigma(x)) \in R$ for every
+$x \in \N_G(a)$. We write $a \cbis_E b$, or $a \cbis b$, when some counting
+bisimulation under $E$ contains $(a,b)$, and call $\cbis$ \emph{counting
+bisimilarity}.
+\mc \lean{IsCountingBisim}, \lean{CountingBisimilar}.
 \end{definition}
 
-A counting bisimulation asks for a perfect matching among the meta-edges
-out of each related pair. It is the bisimulation of graded modal
-logic~\cite{otto2019} and is strictly finer than bisimulation
-(\lean{counting_strictly_finer}).
+A counting bisimulation asks for a perfect matching, inside $R$, among the
+meta-edges out of each related pair. It is the bisimulation of graded
+modal logic~\cite{otto2019}. As for $\bis$, the relation $\cbis$ is itself
+a counting bisimulation, the greatest one
+(\lean{isCountingBisim_countingBisimilar}). Every counting bisimulation is
+a bisimulation (take $b' = \sigma(a')$ for \emph{forth} and
+$a' = \sigma^{-1}(b')$ for \emph{back}), and the inclusion
+${\cbis} \subseteq {\bis}$ is strict:
+
+\begin{example}
+\label{ex:fork}
+Let $G$ be one node with a self-loop and $H$ the digraph on $\set{0,1}$
+with edges $0 \Adj 0$, $0 \Adj 1$, $1 \Adj 1$, all nodes with one label.
+The full relation is a bisimulation, so the node of $G$ is bisimilar to
+$0$. It is not counting bisimilar to $0$: one successor cannot be put in
+bijection with two.
+\mc \lean{counting_strictly_finer}.
+\end{example}
 
 % ===========================================================================
 \section{Isomorphism is bisimulation with a bijection}
 \label{sec:iso}
 
-\begin{theorem}[\lean{iso_iff_bisim_bijective}]
+\begin{theorem}[Characterisation]
 \label{thm:iso}
-For all digraphs $G$, $H$ and every $E$,
-\[
-  G \iso_E H \quad\Longleftrightarrow\quad
-  \begin{array}{l}
-  \text{there is a bijection } e : V \to W \text{ whose graph}\\
-  \{(a, e(a)) : a \in V\} \text{ is a bisimulation under } E .
-  \end{array}
-\]
-The same holds with ``counting bisimulation'' in place of ``bisimulation''
-(\lean{iso_iff_countingBisim_bijective}).
+For all digraphs $G$ on $V$ and $H$ on $W$ and every
+$E \subseteq V \times W$, the following are equivalent.
+\begin{enumerate}[leftmargin=*,nosep]
+\item $G \iso_E H$.
+\item There is a bijection $e : V \to W$ whose graph
+  $\set{(a, e(a)) : a \in V}$ is a bisimulation under $E$.
+\item There is a bijection $e : V \to W$ whose graph is a counting
+  bisimulation under $E$.
+\item Some bisimulation $R$ under $E$ is a \emph{bijective relation}:
+  every $a \in V$ has exactly one $b$ with $(a,b) \in R$, and every
+  $b \in W$ exactly one $a$ with $(a,b) \in R$.
+\end{enumerate}
+Moreover every isomorphism $f$ under $E$ satisfies $a \cbis_E f(a)$ for
+all $a$.
+\mc \lean{iso_iff_bisim_bijective}, \lean{iso_iff_countingBisim_bijective},
+\lean{iso_iff_bisim_bijectiveRel}, \lean{Iso.countingBisimilar}.
 \end{theorem}
+\begin{proof}
+$(1 \Rightarrow 3)$ Let $f$ be an isomorphism under $E$ and $R$ its
+graph. Then $R \subseteq E$ by the second clause of the definition, and
+for $(a, f(a)) \in R$ the restriction of $f$ to $\N_G(a)$ is a bijection
+onto $\N_H(f(a))$: it lands there because $f$ preserves edges, and it is
+onto because $f$ is surjective and reflects edges. It sends $x$ to
+$f(x)$, and $(x, f(x)) \in R$. This also gives the last sentence.
+$(3 \Rightarrow 2)$ Every counting bisimulation is a bisimulation.
+$(2 \Rightarrow 1)$ Let the graph of $e$ be a bisimulation under $E$. Then
+$E(a, e(a))$. If $a \Adj a'$, \emph{forth} gives $e(a) \Adj b'$ with
+$b' = e(a')$, so $e$ preserves edges. If $e(a) \Adj e(a')$, \emph{back}
+gives $a \Adj a''$ with $e(a'') = e(a')$, and $a'' = a'$ by injectivity,
+so $e$ reflects edges. $(2 \Leftrightarrow 4)$ A relation is bijective
+exactly when it is the graph of a bijection.
+\end{proof}
 
-The proof is short: for a bijection the forth condition is ``$e$ preserves
-edges'' and the back condition is ``$e$ reflects them''. Its use is that it
-fixes the vocabulary. Every later result has the form: \emph{on this class,
-the greatest (counting) bisimulation, possibly after pinning a few nodes,
-is or contains a bijection, and one can tell locally}.
+The proof is short. For a bijection, the forth condition is ``$e$
+preserves edges'' and the back condition is ``$e$ reflects them''. The
+use of the theorem is that it fixes the vocabulary: every later result has
+the form \emph{on this class, the greatest (counting) bisimulation,
+possibly after pinning a few nodes, is or contains a bijective
+bisimulation, and one can tell locally}. The last sentence of the theorem
+gives the easy half each time: nodes with no $\cbis$-partner rule out an
+isomorphism.
 
-\begin{proposition}[\lean{bijection_cannot_be_dropped},
-  \lean{counting_bijection_cannot_be_dropped}]
-Two self-loops and a 2-cycle on the same two nodes are bisimilar at every
-pair of nodes, and counting bisimilar, yet not isomorphic.
+\begin{proposition}[The bijection cannot be dropped]
+\label{prop:counter}
+Let $G$ be two nodes each with a self-loop and $H$ a directed 2-cycle on
+two nodes, all with one label. Every node of $G$ is bisimilar, and
+counting bisimilar, to every node of $H$, and $\card{V} = \card{W}$, but
+$G \not\iso H$.
+\mc \lean{bijection_cannot_be_dropped},
+\lean{counting_bijection_cannot_be_dropped}.
 \end{proposition}
+\begin{proof}
+Every node of either graph has exactly one successor, so the full relation
+$V \times W$ is a counting bisimulation. An isomorphism would send a
+self-loop to a self-loop, and $H$ has none.
+\end{proof}
 
-Two structural facts about bisimilarity inside an arbitrary $E$ are used
-later and are of independent use for implementations. If self-bisimulations
-$S$ on $G$ and $T$ on $H$ saturate $E$, the greatest bisimulation inside
-$E$ is a union of blocks and reduces exactly to the quotient graphs
-(\lean{bisimilar_saturated}, \lean{bisimilar_iff_quotient}). And $E$ may be
-pruned by any sound abstraction without losing bisimilar pairs: by a modal
-(must/may) abstraction (\lean{bisimilar_iff_prune}), by bisimilarity inside
-a coarser relation (\lean{bisimilar_iff_prune_coarser}), or by the stable
-partition refined from any labelling that $E$ respects
-(\lean{bisimilar_iff_prune_labels}).
+So ``bisimilar and equally many nodes'' is not enough: the bijection must
+itself be the bisimulation.
+
+\subsection{Shrinking the problem for an arbitrary \texorpdfstring{$E$}{E}}
+
+Two facts about $\bis_E$ for an arbitrary $E$ are used by implementations
+that must compute it on large graphs. They are not needed for the rest of
+the paper.
+
+\begin{proposition}[Saturation]
+\label{prop:saturation}
+Let $S \subseteq V \times V$ and $T \subseteq W \times W$ satisfy the
+forth and back conditions of Definition~\ref{def:bisim} for $G$ with
+itself and $H$ with itself, and suppose they \emph{saturate} $E$: whenever
+$S(a,a_0)$, $E(a_0,b_0)$ and $T(b_0,b)$, also $E(a,b)$.
+\begin{enumerate}[leftmargin=*,nosep]
+\item If $S(a,a_0)$, $a_0 \bis_E b_0$ and $T(b_0,b)$, then $a \bis_E b$.
+  So $\bis_E$ is a union of products of an $S$-block with a $T$-block.
+\item If $S$ and $T$ are equivalence relations, then $a \bis_E b$ in $G$
+  and $H$ if and only if the classes $[a]$ and $[b]$ are bisimilar in the
+  quotient graphs $G/S$ and $H/T$ under the relation ``some members are
+  related by $E$''. Here $G/S$ has an edge between two classes when some
+  members have one.
+\end{enumerate}
+\mc \lean{bisimilar_saturated}, \lean{bisimilar_iff_quotient}.
+\end{proposition}
+\begin{proof}[Proof sketch]
+(1) The composite $S \mathbin{;} {\bis_E} \mathbin{;} T$ satisfies forth
+and back because each factor does, and lies inside $E$ by saturation, so
+it is a bisimulation under $E$ and is contained in the greatest one.
+(2) From left to right, the image of $\bis_E$ on classes is a bisimulation
+of the quotients. From right to left, ``the classes are bisimilar in the
+quotients'' is a bisimulation between $G$ and $H$: an edge $a \Adj a'$
+gives an edge $[a] \Adj [a']$, answered by an edge between classes, which
+is an edge $b_1 \Adj b_1'$ between some members with $T(b, b_1)$; forth
+for $T$ turns it into an edge out of $b$ itself.
+\end{proof}
+
+\begin{proposition}[Pruning]
+\label{prop:prune}
+If $E \subseteq E'$ then for all $a$, $b$:
+\[
+  a \bis_E b \iff a \bis_{E''} b
+  \qquad\text{where } E''(a,b) \iff E(a,b) \wedge a \bis_{E'} b .
+\]
+In particular, if $E \subseteq E_\kappa$ for some labellings, $E$ may be
+cut down to the pairs with the same colour in the stable partition of
+$G \uplus H$ refined from those labels, and no bisimilar pair is lost.
+\mc \lean{bisimilar_iff_prune_coarser}, \lean{bisimilar_iff_prune_labels}.
+\end{proposition}
+\begin{proof}
+A bisimulation under $E$ is one under $E'$, so
+${\bis_E} \subseteq {\bis_{E'}}$; hence $\bis_E$ lies inside $E''$ and is
+a bisimulation under $E''$. Conversely $E'' \subseteq E$. The second
+sentence is the first with $E' = E_\kappa$, read through
+Proposition~\ref{prop:difunctional}(2).
+\end{proof}
+
+A third fact of the same kind is proved for abstractions that are not
+bisimulations: map nodes to blocks by arbitrary functions, give the block
+graphs ``must'' edges (every member has a successor in the target block)
+and ``may'' edges (some member has), and prune $E$ to pairs whose blocks
+are bisimilar in the sense that each must-edge is answered by a may-edge.
+Again no bisimilar pair is lost, and the step can be iterated up a
+hierarchy of coarser blocks (\lean{bisimilar_iff_prune}).
 
 % ===========================================================================
 \section{When colour refinement decides isomorphism}
@@ -292,254 +497,983 @@ repeatedly recolours each node by its colour and the multiset of its
 successors' colours, until the partition stops changing. It has two
 directions. \emph{Invariance}: isomorphic graphs receive equal colours.
 \emph{Completeness} on a class: equal colours imply isomorphism. Invariance
-is easy and has been formalised in Lean before (Section~\ref{sec:related});
-this section is about completeness.
+is easy (it is the last sentence of Theorem~\ref{thm:iso}) and has been
+formalised in Lean before (Section~\ref{sec:related}); this section is
+about completeness.
 
 \subsection{Colour refinement computes counting bisimilarity}
 
-\begin{theorem}[\lean{countingBisimilar_iff_cbIter},
-  \lean{countingBisimilar_iff_crRel_of_card}]
-\label{thm:cr}
-On a finite graph, the refinement that starts from $E$ and keeps a pair
-while its successors match bijectively inside the current relation
-computes $\cbis$ exactly, and stabilises within $|V|\cdot|W|$ rounds
-(\lean{exists_stable_le_card}). Colour refinement as implementations run it
-(same colour, and the same number of successors in every class) agrees
-with it round by round, and the first round at which the number of colour
-classes does not grow is already counting bisimilarity.
-\end{theorem}
+Counting bisimilarity is defined as a greatest fixpoint. The
+\emph{refinement on pairs} approaches it from above: $R_0 = E$ and
+\[
+  R_{i+1}(a,b) \iff R_i(a,b) \;\wedge\; \text{there is a bijection }
+  \sigma : \N_G(a) \to \N_H(b) \text{ with } R_i(x,\sigma(x))
+  \text{ for all } x .
+\]
+Implementations do not work on pairs. On one digraph $K$ on $V$ with
+labels $\kappa$ they run \emph{colour refinement}: $C_0(a,b) \iff
+\kappa(a) = \kappa(b)$ and
+\[
+  C_{i+1}(a,b) \iff C_i(a,b) \;\wedge\; \forall c \in V.\;
+  \card{\set{x \in \N_K(a) : C_i(x,c)}} =
+  \card{\set{x \in \N_K(b) : C_i(x,c)}} ,
+\]
+that is, $a$ and $b$ keep the same colour when they had the same colour
+and have the same number of successors in every colour class. An
+equivalence relation $R$ on $V$ is \emph{equitable} when $R(a,b)$ implies
+that $a$ and $b$ have the same number of successors in every $R$-class.
 
-The last clause is the stopping rule of the kernel. Any equitable partition
-that refines the labels is a counting bisimulation
-(\lean{isCountingBisim_of_equitable}), which is what the run-time checker
-of Section~\ref{sec:kernels} tests.
+\begin{theorem}[Colour refinement is counting bisimilarity]
+\label{thm:cr}
+\leavevmode
+\begin{enumerate}[leftmargin=*,nosep]
+\item For finite $V$ and $W$ there is $i \le \card{V}\cdot\card{W}$ with
+  $R_{i+1} = R_i$, and ${\cbis_E} = R_{\card{V}\cdot\card{W}}$.
+\item On a digraph $K$ in which every node has finitely many successors,
+  $C_i$ is round $i$ of the refinement on pairs for $G = H = K$ and
+  $E = E_\kappa$, for every $i$.
+\item If moreover $V$ is finite and $C_{i+1}$ has as many classes as
+  $C_i$, then $C_i$ is counting bisimilarity of $K$ with itself under the
+  labels.
+\item On such $K$, every equitable equivalence relation that relates only
+  nodes with equal labels is a counting bisimulation of $K$ with itself
+  under the labels, and so is contained in $\cbis$.
+\end{enumerate}
+\mc \lean{exists_stable_le_card}, \lean{countingBisimilar_iff_cbIter},
+\lean{crRel_eq_cbIter}, \lean{countingBisimilar_iff_crRel_of_card},
+\lean{isCountingBisim_of_equitable}.
+\end{theorem}
+\begin{proof}[Proof sketch]
+(1) The $R_i$ decrease. While $R_{i+1} \ne R_i$ the number of pairs drops
+by at least one, which can happen at most $\card{V}\cdot\card{W}$ times,
+and once two consecutive rounds agree all later ones do. A stable round
+$R_i = R_{i+1}$ is a counting bisimulation under $E$ by the definition of
+the step, so $R_i \subseteq {\cbis}$. Conversely ${\cbis} \subseteq R_i$
+for every $i$ by induction, because $\cbis$ is a counting bisimulation
+and so survives each step.
+
+(2) The bridge is a counting lemma (\lean{matching_iff_counts}): for an
+equivalence relation $R$ and finite sets $A$, $B$ of nodes, a bijection
+$A \to B$ that sends each node to an $R$-related node exists if and only
+if $A$ and $B$ meet every $R$-class in the same number of nodes. (Given
+the counts, choose a bijection class by class; given the bijection,
+restrict it to each class.) Each $C_i$ is an equivalence relation, so the
+two steps coincide, and the claim follows by induction on $i$.
+
+(3) $C_{i+1} \subseteq C_i$ are equivalence relations on a finite set
+with the same number of classes, hence equal; so round $i$ is stable and
+(1) applies through (2). (4) is the counting lemma read from right to
+left.
+\end{proof}
+
+Part~3 is the stopping rule of the refinement kernel, and part~4 is what
+its run-time checker tests (Section~\ref{sec:kernels}). To compare two
+graphs with one refinement, run it on the disjoint union: for labelled
+$G$ and $H$, $a \cbis b$ if and only if $a$ and $b$ are counting bisimilar
+in $G \uplus H$ (\lean{countingBisimilar_iff_sum}), the counting analogue
+of Proposition~\ref{prop:difunctional}(2).
 
 \subsection{Individualisation}
 
-To \emph{individualise} a node $a$ against $b$ is to restrict $E$ so that
-$a$ may be matched only with $b$ and conversely. A labelled graph $G$ is
-\emph{discrete after} a tuple $\bar a$ of its nodes when counting
-bisimilarity of $G$ with itself, with $\bar a$ individualised, is equality.
-This is a property of $G$ alone.
+\begin{definition}[Individualisation]
+\label{def:ind}
+For $a_0 \in V$ and $b_0 \in W$, the relation $E\ind{a_0}{b_0}$ is
+\[
+  E\ind{a_0}{b_0}(a,b) \iff E(a,b) \;\wedge\; (a = a_0 \Leftrightarrow b = b_0),
+\]
+so that $a_0$ may be matched only with $b_0$ and conversely. For tuples
+$\bar a = (a_1,\dots,a_k)$ of $V$ and $\bar b = (b_1,\dots,b_k)$ of $W$,
+$E\ind{\bar a}{\bar b}$ applies this for each $i$. We write
+$\cbis^{\bar a \mapsto \bar b}$ for counting bisimilarity between labelled
+graphs under $E_\kappa\ind{\bar a}{\bar b}$. Individualising is itself a
+relabelling: it pairs each node's label with whether the node is the
+individualised one.
+\mc \lean{individualise}, \lean{individualiseList},
+\lean{individualise_labelRel}.
+\end{definition}
 
-\begin{theorem}[\lean{iso_iff_exists_tuple}]
+\begin{definition}[Discrete after $\bar a$]
+A labelled digraph $G$ is \emph{discrete after} a tuple $\bar a$ of its
+nodes when counting bisimilarity of $G$ with itself, with $\bar a$
+individualised against itself, is equality: $a \cbis^{\bar a \mapsto \bar
+a} a'$ implies $a = a'$. This is a property of $G$ alone, tested by one
+refinement of $G$.
+\mc \lean{DiscreteAfter}.
+\end{definition}
+
+\begin{theorem}[Graphs discrete after $k$ individualisations]
 \label{thm:irk}
-If $G$ is discrete after $\bar a$, then for every $H$: $G \iso H$ under
-the labels iff for some tuple $\bar b$ of $H$ of the same length, counting
-bisimilarity with $\bar a$ individualised against $\bar b$ is the graph of
-a bijection.
+Let $G$ be discrete after $\bar a$, with labels $\kappa_1$. Then for every
+digraph $H$ with labels $\kappa_2$:
+\[
+  G \iso_{E_\kappa} H \iff
+  \text{for some tuple } \bar b \text{ of } W \text{ with }
+  \card{\bar b} = \card{\bar a},\ \text{the relation }
+  \cbis^{\bar a \mapsto \bar b} \text{ is bijective.}
+\]
+Nothing is assumed of $H$.
+\mc \lean{iso_iff_exists_tuple}; the case $k = 0$ is
+\lean{iso_iff_bijectiveRel_of_functional}.
 \end{theorem}
+\begin{proof}
+($\Leftarrow$) $\cbis^{\bar a \mapsto \bar b}$ is a counting bisimulation
+under $E_\kappa\ind{\bar a}{\bar b}$, hence a bisimulation, and it is
+bijective; by Theorem~\ref{thm:iso}(4) there is an isomorphism under
+$E_\kappa\ind{\bar a}{\bar b} \subseteq E_\kappa$.
 
-For $|\bar a| = k$ this is $|W|^k$ refinements. Conversely, a finite graph
-that is discrete after a $k$-tuple has at most $|V|^k$ automorphisms
-(\lean{card_aut_le}), so the number of individualisations needed is at
-least $\log_n |\mathrm{Aut}(G)|$.
+($\Rightarrow$) Let $f$ be an isomorphism under the labels and
+$\bar b = f(\bar a)$. Since $a = a_i \Leftrightarrow f(a) = f(a_i)$, $f$
+is an isomorphism under $E_\kappa\ind{\bar a}{\bar b}$, so
+$a \cbis^{\bar a \mapsto \bar b} f(a)$ for every $a$ by
+Theorem~\ref{thm:iso}. It remains to see that $f(a)$ is the only partner
+of $a$, and $a$ the only partner of $f(a)$. Suppose
+$a \cbis^{\bar a \mapsto \bar b} c$. Composing a counting bisimulation
+with the graph of $f^{-1}$ on the right gives a counting bisimulation
+between $G$ and $G$, under the relation obtained by pulling
+$E_\kappa\ind{\bar a}{\bar b}$ back along $f$, which is
+$E_\kappa\ind{\bar a}{\bar a}$ because $f$ preserves labels and
+$\bar b = f(\bar a)$. So $a \cbis^{\bar a \mapsto \bar a} f^{-1}(c)$, and
+discreteness gives $a = f^{-1}(c)$. Both uniqueness claims follow.
+\end{proof}
+
+The decision procedure is: find $\bar a$ once, then try the
+$\card{W}^k$ tuples $\bar b$, one refinement each. The count of
+refinements is an argument about the procedure and is not formalised. The
+depth $k$ cannot be small when $G$ has many symmetries:
+
+\begin{proposition}[A lower bound on the depth]
+\label{prop:aut}
+If a finite labelled digraph $G$ is discrete after a tuple of length $k$,
+then two label-preserving automorphisms of $G$ that agree on the tuple
+are equal, and $G$ has at most $\card{V}^k$ label-preserving
+automorphisms.
+\mc \lean{Iso.toEquiv_eq_of_agree}, \lean{card_aut_le}.
+\end{proposition}
+\begin{proof}
+Let $f$, $g$ be automorphisms with $f(\bar a) = g(\bar a) = \bar b$. As in
+the previous proof, $a \cbis^{\bar a \mapsto \bar b} g(a)$, and then
+$a = f^{-1}(g(a))$, that is $f(a) = g(a)$. So $f \mapsto f(\bar a)$ is an
+injection from the automorphisms into $V^k$.
+\end{proof}
+
+So $k \ge \log_{\card{V}} \card{\mathrm{Aut}(G)}$, and any family with
+super-polynomially many automorphisms leaves every fixed depth. This is a
+limit of the method, not of graph isomorphism.
 
 \subsection{Local assembly}
 \label{sec:assembly}
 
 Discreteness is a strong requirement: a tree with two equal subtrees is
-never discrete, however many of its other nodes are pinned. What saves
-trees is that the matching below a matched pair can be chosen freely and
-independently.
+never discrete, however many of its other nodes are individualised. What
+saves trees is that the matching below a matched pair can be chosen
+freely and independently. The next definition isolates what is needed.
 
-Say that $G$ is \emph{hanging after} $\bar a$ when, after individualising
-$\bar a$, every node that is not pinned to itself by refinement has exactly
-one parent and is reachable from a pinned node. A counting bisimulation
-$R$ between $G$ and $H$ is \emph{assemblable} when it is one-to-one on the
-pinned core and the same unique-parent and reachability conditions hold on
-both sides; each condition is checked at a node from its immediate
-neighbourhood.
+\begin{definition}[Bi-unique pairs; assemblable]
+\label{def:assemblable}
+Let $R \subseteq V \times W$. A pair $(a,b)$ is \emph{bi-unique} in $R$
+when $R(a,b)$, $b$ is the only $b'$ with $R(a,b')$, and $a$ is the only
+$a'$ with $R(a',b)$. The graphs $G$ and $H$ are \emph{assemblable along
+$R$} when
+\begin{enumerate}[leftmargin=*,nosep]
+\item every node of $G$ that is in no bi-unique pair has at most one
+  parent;
+\item every node of $G$ is reachable from a node of $G$ that is in a
+  bi-unique pair;
+\end{enumerate}
+and the same two conditions hold for $H$.
+\mc \lean{BiUnique}, \lean{Assemblable}.
+\end{definition}
 
-\begin{theorem}[\lean{iso_of_assemblable}, \lean{iso_iff_exists_assemblable}]
+Condition~1 is checked at each node from its incoming edges, and
+condition~2 by one traversal.
+
+\begin{theorem}[Assembly]
+\label{thm:assembly}
+Let $R$ be a counting bisimulation under $E$ between digraphs $G$ and $H$
+of any cardinality. If $G$ and $H$ are assemblable along $R$, then
+$G \iso_E H$.
+\mc \lean{iso_of_assemblable}.
+\end{theorem}
+\begin{proof}[Proof sketch]
+For each $(a,b) \in R$ choose a bijection $\sigma_{a,b} : \N_G(a) \to
+\N_H(b)$ that stays inside $R$. Define $M \subseteq V \times W$
+inductively: every bi-unique pair is in $M$; and if $(p,q) \in M$ and
+$p \Adj x$, then $(x, \sigma_{p,q}(x)) \in M$. By induction
+$M \subseteq R$, so the second clause makes sense.
+
+\emph{$M$ is a bisimulation under $E$.} It lies in $R \subseteq E$. For
+$(p,q) \in M$, an edge $p \Adj x$ is answered by $q \Adj \sigma_{p,q}(x)$,
+and an edge $q \Adj y$ by $p \Adj \sigma_{p,q}^{-1}(y)$.
+
+\emph{$M$ is functional and injective.} Let $(x,y), (x,y') \in M$. If $x$
+is in a bi-unique pair, $y = y'$ because $M \subseteq R$. Otherwise
+neither membership is a base case, so both come from a parent of $x$; $x$
+has only one parent $p$, by induction $p$ has only one $M$-partner $q$,
+and $y = \sigma_{p,q}(x) = y'$. Injectivity is the same argument on the
+side of $H$, using that $\sigma_{p,q}$ is injective.
+
+\emph{$M$ is total and surjective.} Every $x$ is reached from a node $d$
+in a bi-unique pair; follow the path from $d$, applying the second clause
+at each edge. For $y \in W$, follow a path in $H$ from a node in a
+bi-unique pair, using $\sigma^{-1}$ at each edge.
+
+So $M$ is a bijective bisimulation, and Theorem~\ref{thm:iso}(4) applies.
+\end{proof}
+
+No finiteness is used, and no counting of colour classes. To turn the
+theorem into a decision procedure for a class, the conditions on $G$ must
+be stated without reference to $H$:
+
+\begin{definition}[Pinned; hanging after $\bar a$]
+A node $a$ of a labelled digraph $G$ is \emph{pinned} after $\bar a$ when
+$a \cbis^{\bar a \mapsto \bar a} a'$ or $a' \cbis^{\bar a \mapsto \bar a}
+a$ implies $a' = a$: refinement of $G$, with $\bar a$ individualised,
+separates $a$ from every other node. $G$ is \emph{hanging after} $\bar a$
+when every node that is not pinned has at most one parent and every node
+is reachable from a pinned node.
+\mc \lean{Pinned}, \lean{HangingAfter}.
+\end{definition}
+
+\begin{theorem}[Pinned core with hanging trees]
 \label{thm:hanging}
-An assemblable counting bisimulation between digraphs of any cardinality
-yields an isomorphism, built along its local successor bijections. If $G$
-is hanging after $\bar a$ then, for every $H$, $G\iso H$ iff some tuple
-$\bar b$ of $H$ makes counting bisimilarity assemblable.
+Let $G$ be hanging after $\bar a$. Then for every labelled digraph $H$:
+\[
+  G \iso_{E_\kappa} H \iff
+  \text{for some tuple } \bar b \text{ of } W \text{ with }
+  \card{\bar b} = \card{\bar a},\ G \text{ and } H \text{ are assemblable
+  along } \cbis^{\bar a \mapsto \bar b}.
+\]
+\mc \lean{iso_iff_exists_assemblable}.
 \end{theorem}
+\begin{proof}[Proof sketch]
+($\Leftarrow$) Theorem~\ref{thm:assembly} with
+$R = {\cbis^{\bar a \mapsto \bar b}}$ gives an isomorphism under the
+individualised relation, which is contained in $E_\kappa$.
+($\Rightarrow$) Take $\bar b = f(\bar a)$ for an isomorphism $f$. As in
+the proof of Theorem~\ref{thm:irk}, composing with $f$ translates
+$\cbis^{\bar a \mapsto \bar b}$ into $\cbis^{\bar a \mapsto \bar a}$, so
+$a$ is pinned exactly when $(a, f(a))$ is bi-unique. The two conditions
+on $G$ are then the hypothesis, and those on $H$ are their images under
+$f$, which preserves parents and reachability.
+\end{proof}
 
-The class contains the graphs of Theorem~\ref{thm:irk}
-(\lean{DiscreteAfter.hangingAfter}) and rooted out-trees with one
-individualisation (\lean{IsOutTree.hangingAfter}). For out-trees and
-forests the statement simplifies: two out-trees are isomorphic iff their
-roots are counting bisimilar (\lean{tree_iso_iff_countingBisimilar}), and
-two out-forests iff some bijection of their roots pairs counting bisimilar
-roots (\lean{forest_iso_iff_roots}). Plain bisimilarity does not suffice on
-trees (\lean{plain_bisim_insufficient_on_trees}).
+The class contains the graphs of Theorem~\ref{thm:irk}, in which every
+node is pinned (\lean{DiscreteAfter.hangingAfter}), and rooted trees:
 
-For undirected graphs a node sees its parent among its neighbours, so the
-condition is stated by layers. Let the \emph{layer} of a node be its
-distance from the pinned nodes. $G$ is \emph{layered after} $\bar a$ when
-each node outside layer~0 has a unique neighbour in the layer below, and
-every edge goes down one layer, into layer~0, or back to that parent.
+\begin{theorem}[Rooted trees and forests]
+\label{thm:outtree}
+An \emph{out-tree} with root $r$ is a digraph in which $r$ has no parent,
+every node has at most one parent, and every node is reachable from $r$;
+it may be infinite and infinitely branching. An \emph{out-forest} is a
+digraph in which every node has at most one parent and is reachable from
+a node with no parent (a root).
+\begin{enumerate}[leftmargin=*,nosep]
+\item For out-trees $G$ with root $r$ and $H$ with root $s$, and any $E$:
+  $G \iso_E H$ if and only if $r \cbis_E s$.
+\item For out-forests $G$ and $H$, and any $E$: $G \iso_E H$ if and only
+  if there is a bijection between the roots of $G$ and the roots of $H$
+  that pairs each root with a counting bisimilar one.
+\item Every labelled out-tree is hanging after its root.
+\end{enumerate}
+\mc \lean{tree_iso_iff_countingBisimilar}, \lean{forest_iso_iff_roots},
+\lean{IsOutTree.hangingAfter}.
+\end{theorem}
+\begin{proof}[Proof sketch]
+(1) An isomorphism sends the only node without a parent to the only node
+without a parent, and relates every node to a counting bisimilar one.
+Conversely run the construction of Theorem~\ref{thm:assembly} with the
+single base pair $(r,s)$: unique parents make $M$ functional and
+injective, reachability from the roots makes it total and surjective.
+(2) Add a new root above all roots of each forest; this gives out-trees,
+isomorphisms of the forests correspond to isomorphisms of the trees, and
+the successor bijection at the new roots is the bijection of the
+statement. (3) The individualised root is pinned.
+\end{proof}
 
-\begin{theorem}[\lean{iso_iff_exists_layered}]
+Counting is needed even here: a root with one leaf child and a root with
+two leaf children are bisimilar but not isomorphic
+(\lean{plain_bisim_insufficient_on_trees}).
+
+\subsection{Undirected graphs: assembly by layers}
+
+In an undirected graph every node of degree two or more has two parents,
+so only leaves satisfy condition~1 of Definition~\ref{def:assemblable}.
+The condition is therefore stated by layers: a unique parent is required
+only in the layer below.
+
+\begin{definition}[Layered assembly conditions]
+\label{def:layered}
+Let $R \subseteq V \times W$ and let $d_G : V \to \mathbb{N}$,
+$d_H : W \to \mathbb{N}$ be \emph{layerings}. $G$ and $H$ are
+\emph{layered-assemblable along $R$} when $R(a,b)$ implies
+$d_G(a) = d_H(b)$, and on each side (stated for $G$):
+\begin{enumerate}[leftmargin=*,nosep]
+\item (\emph{core}) every node of layer $0$ is in a bi-unique pair of $R$;
+\item (\emph{parent}) a node $y$ outside layer $0$ has at most one parent
+  $x$ with $d_G(y) = d_G(x) + 1$;
+\item (\emph{reach}) every node is reached from a node of layer $0$ by a
+  path each of whose edges goes down exactly one layer;
+\item (\emph{edges}) every edge $a \Adj c$ goes down one layer
+  ($d_G(c) = d_G(a)+1$), or into layer $0$ ($d_G(c) = 0$), or back up to a
+  node one layer above that also has an edge to $a$ ($c \Adj a$ and
+  $d_G(a) = d_G(c) + 1$).
+\end{enumerate}
+\mc \lean{LayeredAssemblable}.
+\end{definition}
+
+\begin{theorem}[Layered assembly]
+\label{thm:layassembly}
+Let $R$ be a counting bisimulation under $E$ between digraphs of any
+cardinality. If $G$ and $H$ are layered-assemblable along $R$ for some
+layerings, then $G \iso_E H$.
+\mc \lean{iso_of_layeredAssemblable}.
+\end{theorem}
+\begin{proof}[Proof sketch]
+As for Theorem~\ref{thm:assembly}, with $M$ built from the bi-unique
+pairs of layer $0$ and extended only along edges that go down one layer.
+Functionality and injectivity use the \emph{parent} condition on $G$ and
+on $H$ (and that $R$ respects layers, so that $\sigma_{p,q}$ sends a
+layer step to a layer step); totality and surjectivity use \emph{reach}.
+The new point is that $M$ must answer every edge, not only the edges
+along which it was built. Let $(p,q) \in M$ and $p \Adj x$, and put
+$y = \sigma_{p,q}(x)$; then $R(x,y)$. By the \emph{edges} condition there
+are three cases. If the edge goes down one layer, $(x,y) \in M$ by
+construction. If $x$ is in layer $0$, then $x$ is in a bi-unique pair,
+whose other member must be $y$, so $(x,y) \in M$. If $x$ is the parent of
+$p$ in the layer above, then $(p,q)$ was itself produced from
+$(x, q_0) \in M$ for some $q_0$ with $q_0 \Adj q$; the edge $q \Adj y$ of
+$H$ goes up one layer because $R$ respects layers, so by the \emph{edges}
+condition on $H$ either $y$ is in layer $0$, which is the previous case,
+or $y$ is a parent of $q$ one layer above, and the \emph{parent}
+condition on $H$ gives $y = q_0$. The back condition
+is symmetric.
+\end{proof}
+
+\begin{definition}[Layered after $\bar a$]
+The \emph{distance} $\dist_G(P, y)$ from a set $P$ of nodes to $y$ is the
+least length of a walk from a node of $P$ to $y$ (and $0$ if there is no
+such walk; the conditions below exclude that case). For a labelled digraph
+$G$ and a tuple $\bar a$, let $\lay(y)$ be the distance to $y$ from the
+set of nodes pinned after $\bar a$. $G$ is \emph{layered after} $\bar a$
+when every node of layer $0$ is pinned and conditions 2--4 of
+Definition~\ref{def:layered} hold for $d_G = \lay$.
+\mc \lean{dist}, \lean{layer}, \lean{LayeredAfter}.
+\end{definition}
+
+\begin{theorem}[Decision by layers]
 \label{thm:layered}
-If $G$ is layered after $\bar a$ then, for every $H$, $G \iso H$ iff some
-tuple $\bar b$ of $H$ makes counting bisimilarity, with layers added to the
-labels, satisfy the layered assembly conditions.
+Let $G$ be layered after $\bar a$. Then for every labelled digraph $H$,
+$G \iso_{E_\kappa} H$ if and only if for some tuple $\bar b$ of $W$ of the
+same length, $G$ and $H$ are layered-assemblable along counting
+bisimilarity under the relation
+\[
+  \kappa_1(a) = \kappa_2(b) \;\wedge\; \lay_G(a) = \lay_H(b),
+  \qquad\text{with } \bar a \text{ individualised against } \bar b,
+\]
+for the layerings $\lay_G$ (from $\bar a$) and $\lay_H$ (from $\bar b$).
+Each layering is computed from its own graph.
+\mc \lean{iso_iff_exists_layered}. The class contains the graphs of
+Theorem~\ref{thm:irk} (\lean{DiscreteAfter.layeredAfter}).
 \end{theorem}
+\begin{proof}[Proof sketch]
+($\Leftarrow$) Theorem~\ref{thm:layassembly}, then weaken the relation to
+$E_\kappa$. ($\Rightarrow$) With $\bar b = f(\bar a)$, an isomorphism $f$
+carries pinned nodes to pinned nodes and walks to walks, hence preserves
+layers; so it is an isomorphism under the displayed relation, and the
+conditions on $H$ are the images of those on $G$.
+\end{proof}
 
-\begin{theorem}[\lean{tree_iso_iff}]
+Which nodes refinement pins is a global property of $G$. For trees a
+simpler layering suffices, measured from the individualised nodes
+themselves: let $\rho_{\bar a}(y) = \dist_G(\set{a_1,\dots,a_k}, y)$, and
+call $G$ \emph{rooted-layered at} $\bar a$ when layer $0$ of
+$\rho_{\bar a}$ is exactly $\bar a$ and conditions 2--4 of
+Definition~\ref{def:layered} hold for $d_G = \rho_{\bar a}$. This
+condition mentions neither labels nor refinement. The analogue of
+Theorem~\ref{thm:layered} holds with $\rho$ in place of $\lay$
+(\lean{iso_iff_exists_rooted}).
+
+\begin{theorem}[Undirected trees]
 \label{thm:tree}
-Let $T$ be a labelled undirected tree, finite or infinite, and $c$ any node
-of $T$. For every graph $H$: $T \iso H$ iff for some node $b$ of $H$,
-counting bisimilarity with $c$ individualised against $b$, and each node's
-distance from $c$ (respectively $b$) added to its label, satisfies the
-layered assembly conditions.
+Let $T$ be a labelled undirected tree (connected, with no cycle), finite
+or infinite, and $c$ any node of $T$. Then $T$ is rooted-layered at
+$(c)$, and for every labelled digraph $H$: $T \iso_{E_\kappa} H$ if and
+only if there is a node $b$ of $H$ such that $T$ and $H$ are
+layered-assemblable along counting bisimilarity under
+\[
+  \kappa_1(x) = \kappa_2(y) \;\wedge\; \dist_T(c, x) = \dist_H(b, y),
+  \qquad\text{with } c \text{ individualised against } b,
+\]
+for the layerings $\dist_T(c,\cdot)$ and $\dist_H(b,\cdot)$.
+\mc \lean{SimpleGraph.IsTree.rootedLayered}, \lean{tree_iso_iff}.
 \end{theorem}
+\begin{proof}[Proof sketch]
+In a tree any two nodes are joined by a unique path. So two adjacent
+nodes are never at the same distance from $c$ (their paths to $c$ would
+give a cycle), the layers of the endpoints of an edge differ by exactly
+one, and a node other than $c$ has exactly one neighbour one layer
+closer to $c$, the next node on its path to $c$. These are conditions
+2--4. The formal proof uses Mathlib's definition of a tree
+(\lean{SimpleGraph.IsTree}) and its uniqueness of paths.
+\end{proof}
 
-The fact is classical for finite trees \cite{aho1974,immerman1990}; the
-form here applies to an arbitrary $H$ and to trees of any cardinality. The
-proof uses Mathlib's \lean{SimpleGraph.IsTree}: uniqueness of paths gives
-each node a unique parent in the breadth-first layering, and adjacent nodes
-cannot lie at the same distance.
+So isomorphism of a tree with an arbitrary graph $H$ is decided by trying
+each $b$ of $H$ against one fixed node of $T$: one refinement and a
+linear check per candidate. For finite trees that colour refinement
+decides isomorphism is classical \cite{aho1974,immerman1990}; the form
+here applies to an arbitrary $H$ and to trees of any cardinality.
 
-\begin{theorem}[\lean{identified_of_layeredAfter}]
+For finite undirected graphs that need no individualisation, the check on
+$H$'s side can be replaced by counting:
+
+\begin{theorem}[An instance of amenability]
 \label{thm:amenable}
-Let $G$ be a finite undirected graph that is layered after the empty tuple
-and $H$ any finite undirected graph. Then $G \iso H$ under the labels iff
-the colour counts of the stable colouring of $G \uplus H$ agree on the two
-sides.
+Let $G$ and $H$ be finite labelled undirected graphs, and let $G$ be
+layered after the empty tuple. Write $\cbis_G$, $\cbis_H$ and $\cbis$ for
+counting bisimilarity under the labels of $G$ with itself, of $H$ with
+itself, and between $G$ and $H$. Then $G \iso_{E_\kappa} H$ if and only if
+\begin{align*}
+  \card{\set{a' : a \cbis_G a'}} &= \card{\set{b : a \cbis b}}
+  && \text{for all } a \in V, \text{ and}\\
+  \card{\set{b' : b \cbis_H b'}} &= \card{\set{a : a \cbis b}}
+  && \text{for all } b \in W .
+\end{align*}
+\mc \lean{identified_of_layeredAfter}.
 \end{theorem}
 
-So colour refinement alone identifies these graphs; they are amenable in
-the sense of Arvind, K\"obler, Rattan and Verbitsky~\cite{arvind2017}. The
-proof transfers walks along the successor matchings and reverses them by
-symmetry to show that layers are invariant. Symmetry is needed: for
-directed graphs the local check is strictly stronger than the refinement,
-which sees successors only.
+In the stable colouring of $G \uplus H$ the condition says that every
+colour class has as many nodes in $G$ as in $H$. So colour refinement
+alone identifies these graphs; they are amenable in the sense of Arvind,
+K\"obler, Rattan and Verbitsky~\cite{arvind2017}.
+
+\begin{proof}[Proof sketch]
+($\Rightarrow$) An isomorphism $f$ maps $\set{a' : a \cbis_G a'}$
+bijectively onto $\set{b : a \cbis b}$, since $\cbis$ composes with the
+graph of $f$. ($\Leftarrow$) We verify
+Definition~\ref{def:layered} for $R = {\cbis}$ and the two layerings
+$\lay_G$, $\lay_H$ and apply Theorem~\ref{thm:layassembly}. The counts
+are positive, so every node has a partner on the other side. If
+$a \cbis b$, then $a$ is pinned in $G$ if and only if $b$ is pinned in
+$H$, and then $(a,b)$ is bi-unique: a pinned $a$ has a class of size one,
+so exactly one partner. Next, $a \cbis b$ implies
+$\lay_G(a) = \lay_H(b)$: a walk from a pinned node to $a$ can be reversed
+because the graph is undirected, transferred edge by edge along the
+successor bijections of $\cbis$ to a walk of the same length from $b$,
+which ends at a partner of a pinned node, hence at a pinned node, and
+reversed again; symmetrically from $H$ to $G$. With layers and pinned
+nodes preserved, each condition on $H$ is pulled back along a successor
+bijection to the same condition on $G$, which holds by hypothesis.
+\end{proof}
+
+Symmetry of the edge relation is needed. For directed graphs, with
+refinement that sees successors only, the graph with pinned nodes $p$,
+$q$, edges $p \Adj x$, $q \Adj y$ and sinks $x$, $y$ has the same counts
+as the graph with $p \Adj x$, $q \Adj x$ and $y$ isolated, and they are
+not isomorphic. There the local check of Theorem~\ref{thm:layered} is
+strictly stronger than the counts.
 
 % ===========================================================================
 \section{The compiler case}
 \label{sec:compiler}
 
-An instruction graph is rooted (at the program's results) and, without
-back edges, acyclic. Three features of real instruction graphs each make
-the bijection free.
+An instruction graph has a node per instruction and an edge from each
+instruction to each of its operands. It is rooted (at the program's
+results) and, without back edges, acyclic. Three features of real
+instruction graphs each make the bijection of Theorem~\ref{thm:iso} free.
 
 \subsection{Value numbering}
 
-A labelled graph is \emph{extensional} when bisimilar nodes are equal; in
-compiler terms, common subexpression elimination or global value numbering
+\begin{definition}[Extensional]
+A labelled digraph $G$ is \emph{extensional} when bisimilar nodes are
+equal: $a \bis a'$ in $G$ under its labels implies $a = a'$. In compiler
+terms, common subexpression elimination or global value numbering
 \cite{alpern1988} has run to a fixpoint.
+\mc \lean{Extensional}.
+\end{definition}
 
-\begin{theorem}[\lean{iso_iff_roots_bisimilar}, \lean{gvn_iso_iff_root_bisimilar}]
+\begin{theorem}[After value numbering, bisimilar roots suffice]
 \label{thm:gvn}
-If $G$ and $H$ are extensional and every node is reachable from the roots,
-then a root-preserving isomorphism under the labels exists iff the roots
-are bisimilar. For arbitrary rooted $G$ and $H$, the quotients by
-bisimilarity are extensional, and they are isomorphic by a root-preserving
-isomorphism iff the roots of $G$ and $H$ are bisimilar.
+Let $G$ and $H$ be labelled digraphs with nodes $r \in V$ and $s \in W$
+from which every node of $G$, respectively $H$, is reachable.
+\begin{enumerate}[leftmargin=*,nosep]
+\item If $G$ and $H$ are extensional, there is an isomorphism $f$ under
+  the labels with $f(r) = s$ if and only if $r \bis s$.
+\item For arbitrary $G$, let $G/{\bis}$ be the quotient of $G$ by its own
+  bisimilarity, with an edge between two classes when some members have
+  one, and the common label on each class. Then $G/{\bis}$ is
+  extensional, and there is an isomorphism $G/{\bis} \to H/{\bis}$ under
+  the labels sending $[r]$ to $[s]$ if and only if $r \bis s$ in $G$ and
+  $H$.
+\end{enumerate}
+Neither finiteness nor acyclicity is assumed.
+\mc \lean{iso_iff_root_bisimilar}, \lean{gvn_extensional},
+\lean{gvn_iso_iff_root_bisimilar}; with several roots,
+\lean{iso_iff_roots_bisimilar}.
 \end{theorem}
+\begin{proof}[Proof sketch]
+Under labels, the converse of a bisimulation and the composite of two
+bisimulations are bisimulations, so $\bis$ is symmetric and transitive
+across graphs. (1) An isomorphism is a bisimulation, so $r \bis f(r)$.
+Conversely let $r \bis s$. The relation $\bis$ between $G$ and $H$ is
+\emph{functional}: if $a \bis b$ and $a \bis b'$ then $b \bis b'$ inside
+$H$, so $b = b'$ by extensionality of $H$. It is \emph{injective} by
+extensionality of $G$. It is \emph{total}: bisimilarity spreads along
+paths by the forth condition, and every node of $G$ is reached from $r$.
+It is \emph{surjective} by the back condition and reachability from $s$.
+So $\bis$ is a bijective bisimulation containing $(r,s)$, and
+Theorem~\ref{thm:iso}(4) applies. (2) The quotient map $a \mapsto [a]$ is
+a bisimulation between $G$ and $G/{\bis}$, so $a \bis [a]$. Two bisimilar
+classes then have bisimilar members and are equal, which is
+extensionality; and $[r] \bis [s]$ if and only if $r \bis s$. Paths in
+$G$ give paths in the quotient, so (1) applies to the quotients.
+\end{proof}
 
-Neither finiteness nor acyclicity is assumed. The underlying fact is the
-uniqueness of the bisimulation collapse \cite{aczel1988}; what is checked
-here is the statement for labelled digraphs, tied to
-Theorem~\ref{thm:iso}.
+The underlying fact is the uniqueness of the bisimulation
+collapse~\cite{aczel1988}; what is checked here is the statement for
+labelled digraphs, tied to Theorem~\ref{thm:iso}.
 
 \subsection{One pass on acyclic graphs}
 
-\begin{theorem}[\lean{bisimilar_iff_setSig}, \lean{countingBisimilar_iff_countSig}]
+On an acyclic graph the greatest fixpoint needs no iteration. Say $G$ has
+\emph{no infinite forward path} when there is no infinite sequence
+$a_0 \Adj a_1 \Adj a_2 \Adj \cdots$; every finite acyclic digraph
+qualifies. A \emph{colouring} is any function $c$ from nodes to a set $C$
+of colours.
+
+\begin{definition}[Well-defined and faithful colourings]
+\label{def:sig}
+Let $c_1 : V \to C$ and $c_2 : W \to C$ colour labelled digraphs $G$ and
+$H$, and write $c(\N(a)) = \set{c(a') : a \Adj a'}$ for the set of
+successor colours. The pair is
+\begin{itemize}[leftmargin=*,nosep]
+\item \emph{well-defined} when $\kappa_1(a) = \kappa_2(b)$ and
+  $c_1(\N_G(a)) = c_2(\N_H(b))$ imply $c_1(a) = c_2(b)$: the colour is a
+  function of the label and the set of successor colours;
+\item \emph{faithful} when $c_1(a) = c_2(b)$ implies
+  $\kappa_1(a) = \kappa_2(b)$ and $c_1(\N_G(a)) = c_2(\N_H(b))$: that
+  function has no collisions.
+\end{itemize}
+The \emph{counting} versions, for one colouring $c$ of one labelled
+digraph $K$, replace the set of successor colours by the function
+$v \mapsto \card{\set{x \in \N_K(a) : c(x) = v}}$, the multiset of
+successor colours.
+\mc \lean{SetWellDefined}, \lean{SetFaithful}, \lean{CountWellDefined},
+\lean{CountFaithful}.
+\end{definition}
+
+\begin{theorem}[One pass computes bisimilarity]
 \label{thm:rank}
-On a graph with no infinite forward path, colour each node by a function of
-its label and the set (respectively multiset) of its successors' colours.
-If the function is injective on these signatures, two nodes have the same
-colour iff they are bisimilar (respectively counting bisimilar).
+\leavevmode
+\begin{enumerate}[leftmargin=*,nosep]
+\item (\emph{No wrong merges.}) If $c_1, c_2$ are faithful, then
+  $c_1(a) = c_2(b)$ implies $a \bis b$. No assumption on the graphs.
+\item (\emph{No wrong splits.}) If $G$ has no infinite forward path and
+  $c_1, c_2$ are well-defined, then $a \bis b$ implies $c_1(a) = c_2(b)$.
+\item Hence, under both hypotheses, $c_1(a) = c_2(b) \iff a \bis b$.
+\item On a digraph with no infinite forward path, for any function $F$ of
+  a label and a set of colours there is a colouring with
+  $c(a) = F(\kappa(a), c(\N(a)))$ for all $a$.
+\item The same three statements hold for the counting versions and
+  $\cbis$, on one digraph $K$; the first of them needs every node to have
+  finitely many successors.
+\end{enumerate}
+\mc \lean{setSig_le_bisimilar}, \lean{bisimilar_le_setSig},
+\lean{bisimilar_iff_setSig}, \lean{exists_setSig_colouring},
+\lean{countSig_le_countingBisimilar}, \lean{countingBisimilar_le_countSig},
+\lean{countingBisimilar_iff_countSig}.
 \end{theorem}
+\begin{proof}[Proof sketch]
+(1) ``Same colour'' is a bisimulation under the labels: if
+$c_1(a) = c_2(b)$ and $a \Adj a'$, then $c_1(a')$ is in
+$c_1(\N(a)) = c_2(\N(b))$, so some successor $b'$ of $b$ has
+$c_2(b') = c_1(a')$; symmetrically for \emph{back}. (2) By well-founded
+induction on $a$ along the successor relation, for all $b$ at once. Let
+$a \bis b$. Labels agree. Each successor $a'$ of $a$ has a bisimilar
+successor $b'$ of $b$, and $c_1(a') = c_2(b')$ by the induction
+hypothesis at $a'$; each successor $b'$ of $b$ has a bisimilar successor
+$a'$ of $a$, again covered by the hypothesis at $a'$. So the two sets of
+successor colours are equal, and well-definedness gives
+$c_1(a) = c_2(b)$. (4) Well-founded recursion. (5) The counting form of
+(1) is Theorem~\ref{thm:cr}(4), since a faithful colouring makes ``same
+colour'' equitable; (2) is the same induction with the successor
+bijection in place of forth and back.
+\end{proof}
 
-The colouring is computed in one pass from the sinks; this is rank-based
-bisimulation \cite{dovier2004}. The proof is split the way a hashing
-implementation needs. \emph{No wrong splits}, that bisimilar nodes get
-equal colours, holds for \emph{any} function of the signature, hash
-collisions included. \emph{No wrong merges} needs injectivity, which a
-run-time checker tests (Section~\ref{sec:kernels}).
+The colouring of (4) is computed in one pass from the sinks; this is
+rank-based bisimulation \cite{dovier2004}. The split into (1) and (2) is
+the split a hashing implementation needs. A kernel that colours a node by
+a hash of its label and its successors' colours is well-defined
+\emph{whatever the hash}, collisions included, so (2) holds
+unconditionally: it never separates bisimilar nodes. Faithfulness fails
+only on a collision, and a run-time checker tests it
+(Section~\ref{sec:kernels}).
 
-\subsection{Ordered, commutative and mixed operands}
+\subsection{Ordered operands}
 
-The operands of most instructions are positional. Label each edge with its
-operand position, at most one edge per position. A rooted graph is then
-deterministic.
+The operands of most instructions are positional: $\mathit{sub}\;x\;y$ is
+not $\mathit{sub}\;y\;x$.
 
-\begin{theorem}[\lean{portIso_iff}, \lean{portIso_unique}]
+\begin{definition}[Port graphs]
+\label{def:ports}
+A \emph{port graph} $G$ on $V$ with ports $P$ is a partial function
+$G(a,p)$ from $V \times P$ to $V$: the successor of $a$ at port $p$, if
+any. Let $G$ and $H$ be port graphs with labels $\kappa_1$, $\kappa_2$.
+\begin{itemize}[leftmargin=*,nosep]
+\item A \emph{port isomorphism} is a bijection $f : V \to W$ with
+  $\kappa_1(a) = \kappa_2(f(a))$ and, for every $a$ and $p$: $H(f(a),p)$
+  is defined exactly when $G(a,p)$ is, and then
+  $H(f(a),p) = f(G(a,p))$.
+\item $R \subseteq V \times W$ is a \emph{port bisimulation} when $R(a,b)$
+  implies $\kappa_1(a) = \kappa_2(b)$ and, for every $p$, either both
+  $G(a,p)$ and $H(b,p)$ are undefined, or both are defined and related by
+  $R$.
+\item For $r \in V$, $s \in W$, the set $\Pi_{r,s} \subseteq V \times W$ of
+  \emph{pairs reached from $(r,s)$} is the least set that contains
+  $(r,s)$ and, with $(u,v)$, contains $(G(u,p), H(v,p))$ for every port
+  $p$ at which both are defined.
+\item $(r,s)$ is \emph{consistent} when every $(u,v) \in \Pi_{r,s}$ has
+  $\kappa_1(u) = \kappa_2(v)$ and the same set of ports at which a
+  successor is defined.
+\end{itemize}
+\mc \lean{PortGraph}, \lean{PortIso}, \lean{IsPortBisim},
+\lean{PairReach}, \lean{Consistent}.
+\end{definition}
+
+A port isomorphism is an isomorphism, under the labels, of the underlying
+digraphs that forget the ports (\lean{PortIso.toIso}).
+
+\begin{theorem}[Rooted port graphs: one parallel traversal]
 \label{thm:ports}
-If every node of $G$ is reachable from the root $r$, there is an
-isomorphism of port graphs with $r \mapsto s$ iff the pairs reached by
-following equal ports in parallel from $(r,s)$ agree on labels and present
-ports, and form the graph of a bijection. There is at most one such
-isomorphism.
+Let $G$, $H$ be labelled port graphs, $r \in V$ and $s \in W$.
+\begin{enumerate}[leftmargin=*,nosep]
+\item Some port bisimulation relates $r$ and $s$ if and only if $(r,s)$
+  is consistent; and every port bisimulation relating $r$ and $s$
+  contains $\Pi_{r,s}$.
+\item If every node of $G$ is reachable from $r$ along ports, there is a
+  port isomorphism $f$ with $f(r) = s$ if and only if $(r,s)$ is
+  consistent and $\Pi_{r,s}$ is a bijective relation.
+\item Under the same reachability hypothesis there is at most one port
+  isomorphism with $f(r) = s$.
+\end{enumerate}
+\mc \lean{PairReach.le}, \lean{portBisimilar_iff}, \lean{portIso_iff},
+\lean{portIso_unique}.
 \end{theorem}
+\begin{proof}[Proof sketch]
+(1) A port bisimulation that contains $(u,v)$ contains
+$(G(u,p), H(v,p))$ whenever both are defined, so by induction it contains
+$\Pi_{r,s}$; from the roots a port bisimulation has no choice to make. If
+$(r,s)$ is consistent, $\Pi_{r,s}$ is itself a port bisimulation; and if
+some port bisimulation $R$ relates the roots, consistency holds on
+$\Pi_{r,s} \subseteq R$. (2, $\Rightarrow$) The graph of $f$ is a port
+bisimulation, so it contains $\Pi_{r,s}$ and $(r,s)$ is consistent. By
+induction on reachability every $u$ has $(u, f(u)) \in \Pi_{r,s}$. So
+$\Pi_{r,s}$ is the graph of $f$, a bijective relation. (2, $\Leftarrow$)
+Let $e$ be the bijection whose graph is $\Pi_{r,s}$. Labels agree by
+consistency. If $G(u,p) = u'$, consistency makes $H(e(u),p)$ defined, say
+$v'$, and $(u',v') \in \Pi_{r,s}$ gives $v' = e(u')$; if $G(u,p)$ is
+undefined so is $H(e(u),p)$. (3) By (2, $\Rightarrow$) every such $f$ has
+graph $\Pi_{r,s}$.
+\end{proof}
 
-Agreement alone is bisimilarity (\lean{portBisimilar_iff}); the bijection
-check is what separates a shared subexpression from a duplicated one. No
-value numbering and no search are needed.
+Consistency alone is bisimilarity; the bijection check is what separates a
+shared subexpression from a duplicated one, which appears as a node of
+one graph paired with two nodes of the other. Computing $\Pi_{r,s}$ and
+checking both conditions is one traversal of the two graphs in parallel,
+failing at the first pair that disagrees or the first node matched twice.
+No value numbering and no search are needed.
 
-Commutative instructions take a multiset of operands. Compilers sort such
-operands by value number, and this is exact:
+\subsection{Commutative and mixed operands}
 
-\begin{theorem}[\lean{mixedIso_iff_canon}, \lean{MixedIso.ofCanon}]
+Real instruction sets mix ordered instructions with commutative ones,
+which take their operands as a multiset.
+
+\begin{definition}[Mixed graphs]
+\label{def:mixed}
+A \emph{mixed graph} $G$ on $V$ gives each node $a$ a finite list
+$\mathrm{ops}_G(a)$ of operands; with labels $\kappa : V \to L$ and a
+predicate $\mathrm{comm}$ on $L$, a node is \emph{commutative} when
+$\mathrm{comm}(\kappa(a))$ and \emph{ordered} otherwise. A \emph{mixed
+isomorphism} from $G$ to $H$ is a bijection $f : V \to W$ that preserves
+labels and such that $\mathrm{ops}_H(f(a))$ is equal to the list
+$f(\mathrm{ops}_G(a))$ at ordered nodes, and a permutation of it at
+commutative nodes.
+
+Let $\mathrm{key}$ map nodes to a linearly ordered set. A \emph{canonical
+form} of $G$ for this key is a function $\mathrm{canon}_G$ from nodes to
+lists with $\mathrm{canon}_G(a) = \mathrm{ops}_G(a)$ at ordered nodes
+and, at commutative nodes, $\mathrm{canon}_G(a)$ a permutation of
+$\mathrm{ops}_G(a)$ that is sorted by key. The key has \emph{no ties} in
+$G$ when two operands of one commutative node with equal keys are the
+same node. A canonical form is a port graph with ports $\mathbb{N}$: port
+$p$ of $a$ is the $p$-th entry of $\mathrm{canon}_G(a)$.
+\mc \lean{MixedGraph}, \lean{MixedIso}, \lean{IsCanon}, \lean{NoTies},
+\lean{listPortGraph}.
+\end{definition}
+
+Compilers sort commutative operands, for instance by value number. This
+is exact under two conditions:
+
+\begin{theorem}[Sorting commutative operands]
 \label{thm:mixed}
-Sort the operands of each commutative node by a key that every isomorphism
-preserves. If no two distinct operands of a commutative node have equal
-keys, the graphs are isomorphic (with commutative operands as multisets)
-iff the sorted graphs are isomorphic as port graphs. The ``if'' direction
-holds with no condition on ties.
+Let $\mathrm{canon}_G$, $\mathrm{canon}_H$ be canonical forms of labelled
+mixed graphs $G$, $H$ for keys $\mathrm{key}_1$, $\mathrm{key}_2$, and
+$r \in V$, $s \in W$.
+\begin{enumerate}[leftmargin=*,nosep]
+\item (\emph{Soundness.}) Every port isomorphism between the canonical
+  forms is a mixed isomorphism between $G$ and $H$. No condition on the
+  keys is needed.
+\item (\emph{Completeness.}) Suppose the keys are \emph{invariant}, that
+  is $\mathrm{key}_2(f(a)) = \mathrm{key}_1(a)$ for every mixed
+  isomorphism $f$ and node $a$, and $\mathrm{key}_2$ has no ties in $H$.
+  Then every mixed isomorphism is a port isomorphism between the
+  canonical forms. Hence a mixed isomorphism with $f(r) = s$ exists if
+  and only if a port isomorphism of the canonical forms with $r \mapsto s$
+  exists, which Theorem~\ref{thm:ports} decides in one traversal.
+\end{enumerate}
+\mc \lean{MixedIso.ofCanon}, \lean{MixedIso.canon_eq},
+\lean{mixedIso_iff_canon}.
 \end{theorem}
+\begin{proof}[Proof sketch]
+(1) A port isomorphism $e$ gives
+$\mathrm{canon}_H(e(a)) = e(\mathrm{canon}_G(a))$ as lists. At an ordered
+node this is the required equality of operand lists; at a commutative
+node both operand lists are permutations of their canonical forms. (2)
+Let $f$ be a mixed isomorphism and $a$ commutative. The lists
+$\mathrm{canon}_H(f(a))$ and $f(\mathrm{canon}_G(a))$ are both
+permutations of $\mathrm{ops}_H(f(a))$, and both are sorted by
+$\mathrm{key}_2$, the second because the key is invariant. Two sorted
+permutations of one list can differ only in the order of entries with
+equal keys, and with no ties such entries are the same node; so the lists
+are equal.
+\end{proof}
 
-Keys that agree on counting bisimilar nodes are invariant
-(\lean{key_invariant_of_countingBisimilar}); so are, on an acyclic graph,
-order-aware signatures that hash ordered operands in order and commutative
-ones as a multiset (\lean{key_invariant_of_mixedWellDefined}), and keys
-refined by a node's users, with the operand position at ordered users
-(\lean{key_invariant_of_portedDown}). After value numbering there are no
-ties (\lean{noTies_of_extensional}). When ties remain, individualising one
-tied node and trying each candidate is exact (\lean{mixedIso_iff_mark});
-candidates in one automorphism orbit succeed or fail together
-(\lean{mark_of_automorphism}), so when tied nodes are twins a single
-candidate decides (\lean{mixedIso_iff_mark_of_twins}). We prove no
-polynomial bound on this search in general.
+\paragraph{Which keys are invariant.} Three sources are proved. (i) Any
+key that agrees on counting bisimilar nodes, since a mixed isomorphism is
+an isomorphism of the underlying digraphs
+(\lean{key_invariant_of_countingBisimilar}); the one-pass colouring of
+Theorem~\ref{thm:rank} is one, hashes included. (ii) On a graph with no
+infinite forward path, any \emph{mixed signature}: a key that is a
+function of the label and of the operands' keys, taken as a list at
+ordered nodes and as a multiset at commutative ones
+(\lean{key_invariant_of_mixedWellDefined}). Unlike (i) it separates
+$\mathit{sub}\;x\;y$ from $\mathit{sub}\;y\;x$. (iii) On a graph with no
+infinite backward path, a key refined by a node's users: a function of
+the old key, the multiset of keys of its commutative users, and the
+multiset of pairs (key of an ordered user, operand position)
+(\lean{key_invariant_of_portedDown}). Each is proved by induction along
+the well-founded direction, exactly as Theorem~\ref{thm:rank}(2).
+
+\paragraph{When there are no ties.} If $H$ is extensional and equal keys
+imply counting bisimilarity, the key has no ties
+(\lean{noTies_of_extensional}): after value numbering, sorting by value
+number is always forced.
+
+\paragraph{When ties remain.} Distinct interchangeable operands of a
+commutative node leave the matching open. \emph{Marking} a node $a$ means
+replacing the labelling $\kappa$ by $x \mapsto (\kappa(x), [x = a])$.
+
+\begin{proposition}[Individualisation for mixed graphs]
+\label{prop:mark}
+Let $b$ be any node of $H$.
+\begin{enumerate}[leftmargin=*,nosep]
+\item A mixed isomorphism $G \to H$ with $r \mapsto s$ exists if and only
+  if, for some node $a$ of $G$, one exists between $G$ with $a$ marked
+  and $H$ with $b$ marked.
+\item If an automorphism $g$ of $G$ fixes $r$ and sends $a'$ to $a$, the
+  candidate $a'$ succeeds in (1) whenever $a$ does.
+\item Call distinct nodes $x$, $y$ \emph{twins} when they have equal
+  labels and equal operand lists, occur equally often in the operand
+  list of every commutative node, and occur in no operand list of an
+  ordered node. Swapping twins is an automorphism. If keys are invariant,
+  $\mathrm{key}_1(a) = \mathrm{key}_2(b)$, $\mathrm{key}_1(r) \ne
+  \mathrm{key}_1(a)$, and every node with the key of $a$ is $a$ or a twin
+  of $a$, then the single candidate $a$ decides: a mixed isomorphism with
+  $r \mapsto s$ exists if and only if one exists with $a$ and $b$ marked.
+\end{enumerate}
+\mc \lean{mixedIso_iff_mark}, \lean{mark_of_automorphism},
+\lean{twinSwap}, \lean{mixedIso_iff_mark_of_twins}.
+\end{proposition}
+\begin{proof}[Proof sketch]
+(1) Given $f$, take $a = f^{-1}(b)$; conversely forget the marks. (2)
+Compose with $g$. (3) An isomorphism $f$ sends some node $a'$ to $b$;
+then $a'$ has the key of $a$, so $a' = a$ or $a'$ is a twin of $a$, and
+in the second case composing $f$ with the swap of $a$ and $a'$ gives an
+isomorphism sending $a$ to $b$. The swap fixes $r$ because $r$ has a
+different key.
+\end{proof}
+
+Marking refines the labels, the keys split further, and the procedure
+recurses. We prove no polynomial bound on this search in general, and
+there cannot be one unless graph isomorphism is easy
+(Section~\ref{sec:limits}).
 
 \subsection{Local canonicalisation}
 
 Often $E$ is ``the same instruction up to respelling'', such as
-$\mathit{gt}\;x\;y$ against $\mathit{lt}\;y\;x$. A \emph{local
-canonicaliser} rewrites an instruction to a canonical form by looking at
-the instruction alone, permuting its operand positions without inspecting
-which nodes the operands are.
+$\mathit{gt}\;x\;y$ against $\mathit{lt}\;y\;x$. Describe a graph by a
+function $\mathrm{out}$ giving each node its label and operand list.
 
-\begin{theorem}[\lean{nfIso_iff_portIso}, \lean{nfIso_iff_traversal}]
-With $E$ defined as ``equal canonical forms'', isomorphism under $E$ is
-port isomorphism of the canonicalised graphs, hence one traversal by
-Theorem~\ref{thm:ports}.
+\begin{definition}[Local canonicaliser]
+A \emph{local canonicaliser} is a family of functions
+$\nf_X : L \times X^{*} \to L \times X^{*}$, one for each set $X$ of
+operand names, such that
+\begin{enumerate}[leftmargin=*,nosep]
+\item (\emph{naturality}) for every $g : X \to Y$, applying $g$ to the
+  operands and then $\nf_Y$ is the same as applying $\nf_X$ and then $g$
+  to the operands of the result;
+\item (\emph{no operand lost or invented}) the list in $\nf_X(l, xs)$ has
+  the same set of entries as $xs$.
+\end{enumerate}
+Naturality says that the canonical form is computed from the instruction
+alone: it may change the label and permute, by a rule depending on the
+label and the number of operands, the operand positions, but it cannot
+inspect which nodes the operands are. An \emph{isomorphism up to $\nf$}
+between graphs $\mathrm{out}_1$ on $V$ and $\mathrm{out}_2$ on $W$ is a
+bijection $e : V \to W$ such that, for every $a$ with
+$\mathrm{out}_1(a) = (l, xs)$, the pairs $(l, e(xs))$ and
+$\mathrm{out}_2(e(a))$ have equal canonical forms.
+\mc \lean{Canonicaliser}, \lean{nfShape}, \lean{ShapeIso}.
+\end{definition}
+
+For example, with $\mathit{gt}$ declared the mirror of $\mathit{lt}$, the
+canonicaliser that rewrites a mirror label to its base label and reverses
+the operand list is local (\lean{mirrorCanon}).
+
+\begin{theorem}[Canonicalise locally, then one traversal]
+\label{thm:nf}
+For a local canonicaliser and nodes $r$, $s$: there is an isomorphism up
+to $\nf$ with $r \mapsto s$ if and only if there is a port isomorphism
+with $r \mapsto s$ between the \emph{canonicalised graphs}, in which each
+node $a$ has the label and operand list of $\nf(\mathrm{out}(a))$ and
+port $p$ is the $p$-th operand. If every node of the canonicalised $G$ is
+reachable from $r$, this holds if and only if $(r,s)$ is consistent and
+$\Pi_{r,s}$ is bijective there.
+\mc \lean{nfIso_iff_portIso}, \lean{nfIso_iff_traversal}.
 \end{theorem}
+\begin{proof}[Proof sketch]
+By naturality, the canonical form of $(l, e(xs))$ is the canonical form
+of $(l, xs)$ with $e$ applied to its operands. So the defining condition
+of an isomorphism up to $\nf$ says: the canonical label of $e(a)$ is that
+of $a$, and the canonical operand list of $e(a)$ is the image under $e$
+of that of $a$. For list-valued port graphs this is the definition of a
+port isomorphism. The second sentence is Theorem~\ref{thm:ports}(2).
+\end{proof}
+
+What a local canonicaliser cannot do is order the operands of a
+commutative instruction, since that depends on the operands themselves;
+that is Theorem~\ref{thm:mixed}.
 
 \subsection{Any observation, any \texorpdfstring{$E$}{E}}
 
-The results of this section share one pattern, which we state once. A
-\emph{shape} says what a node observes of its successors and when two
-observations count as the same; sets, multisets, tuples and the mixed case
-are instances, and so is the shape that compares labels by an arbitrary
-equivalence $E$ (\lean{eShape_regular}). For every regular shape, one pass
-from the sinks decides behavioural equivalence (\lean{behEq_iff_key}), the
-keys are preserved by every homomorphism (\lean{key_invariant_of_hom}), and
-on value-numbered rooted graphs an isomorphism exists iff the root keys
-are equal (\lean{rooted_shapeIso_iff}); such graphs are rigid
-(\lean{hom_unique}). This is the acyclic one-pass case of coalgebraic
-partition refinement \cite{dorsch2017,wissmann2020}, with ``same
-observation'' as a parameter; it is not new mathematics.
+Theorems~\ref{thm:rank}, \ref{thm:ports}, \ref{thm:mixed}
+and~\ref{thm:nf} share one pattern, which the development states once.
+The generalisation is the acyclic one-pass case of coalgebraic partition
+refinement \cite{dorsch2017,wissmann2020}, with ``same observation'' as a
+parameter; it is not new mathematics, and we give the definitions only as
+far as the statement needs.
+
+\begin{definition}[Shapes]
+\label{def:shape}
+A \emph{shape} consists of: for each set $X$ a set $F(X)$ of
+\emph{observations} over $X$; for each $g : X \to Y$ a renaming
+$F(g) : F(X) \to F(Y)$, compatible with identities and composition; a
+relation ``$x$ occurs in $t$'' between $X$ and $F(X)$, such that $F(g)t$
+depends only on the values of $g$ at the elements occurring in $t$; and
+an equivalence relation $\approx$ on each $F(X)$, preserved by renaming,
+read ``the same observation''. A \emph{graph} of this shape on $V$ is a
+function $\mathrm{out} : V \to F(V)$; its successors are the elements
+occurring in $\mathrm{out}(a)$. A \emph{homomorphism} $h$ from
+$\mathrm{out}_1$ to $\mathrm{out}_2$ is a function with
+$F(h)(\mathrm{out}_1(a)) \approx \mathrm{out}_2(h(a))$ for all $a$, and
+an \emph{isomorphism} is a bijective homomorphism. Keys
+$k_1 : V \to C$, $k_2 : W \to C$ are \emph{well-defined} when
+$F(k_1)(\mathrm{out}_1(a)) \approx F(k_2)(\mathrm{out}_2(b))$ implies
+$k_1(a) = k_2(b)$, and \emph{faithful} when the converse implication
+holds.
+\mc \lean{Shape}, \lean{IsHom}, \lean{ShapeIso}, \lean{WellDef},
+\lean{Faithful}.
+\end{definition}
+
+Instances: a label with a \emph{set} of successors, with $\approx$
+equality (bisimulation); a label with a \emph{list}, with $\approx$
+``equal labels, and lists equal, or permutations of each other when the
+label is commutative'' (ports, counting, and the mixed case); the same
+with labels compared by an arbitrary equivalence $E$ on $L$ that respects
+commutativity; and the shape of a local canonicaliser, with $\approx$
+``equal canonical forms''. All of these satisfy a regularity condition
+(\lean{Shape.Regular}; \lean{eShape_regular}, \lean{nfShape_regular})
+which says, in essence, that whether two observations are the same
+through one pair of renamings depends only on which occurring elements
+the renamings identify.
+
+\begin{theorem}[The pattern, for every shape]
+\label{thm:shape}
+Let $\mathrm{out}_1$ on $V$ have no infinite forward path and let $k_1$,
+$k_2$ be well-defined keys.
+\begin{enumerate}[leftmargin=*,nosep]
+\item Every homomorphism $h$ from $\mathrm{out}_1$ to $\mathrm{out}_2$
+  preserves keys: $k_2(h(a)) = k_1(a)$.
+\item If $k_2$ is injective, and well-defined on the second graph taken
+  by itself, there is at most one homomorphism from $\mathrm{out}_1$ to
+  $\mathrm{out}_2$; in particular such a graph has no homomorphism to
+  itself but the identity.
+\item For a regular shape, call $a \in V$ and $b \in W$
+  \emph{behaviourally equivalent} when homomorphisms from the two graphs
+  into a common third graph identify them. Then behaviourally equivalent
+  nodes have equal keys; and if the keys are also faithful (within each
+  graph and across the two) and every element of $C$ is the key of some
+  node, equal keys imply behavioural equivalence.
+\item For a regular shape, if the keys are faithful and injective on both
+  graphs and every node is reachable from $r$, respectively $s$, then an
+  isomorphism with $r \mapsto s$ exists if and only if
+  $k_1(r) = k_2(s)$.
+\end{enumerate}
+\mc \lean{key_invariant_of_hom}, \lean{hom_unique}, \lean{aut_trivial},
+\lean{behEq_iff_key}, \lean{rooted_shapeIso_iff}.
+\end{theorem}
+\begin{proof}[Proof sketch]
+(1) Induction along the successor relation: by the induction hypothesis
+$k_1$ and $k_2 \circ h$ agree on the elements occurring in
+$\mathrm{out}_1(a)$, so $F(k_1)(\mathrm{out}_1(a)) =
+F(k_2)(F(h)(\mathrm{out}_1(a))) \approx F(k_2)(\mathrm{out}_2(h(a)))$,
+and well-definedness gives $k_1(a) = k_2(h(a))$. (2) Two homomorphisms
+have equal keys at every node by (1). (3) The first half is the induction
+of (1) with regularity supplying the step; for the second, faithful keys
+make the set of keys itself a graph onto which both key maps are
+homomorphisms. (4) If the root keys are equal, regularity and
+faithfulness propagate ``has a node with the same key on the other side''
+along reachability in both directions; with injective keys this is a
+bijection, and it is a homomorphism by faithfulness. The converse is (1).
+\end{proof}
+
+Part~4 is Theorem~\ref{thm:gvn}(1) for any observation: on value-numbered
+rooted graphs the bijection that isomorphism needs on top of equivalence
+comes for free, for any $E$ that is an equivalence on labels.
 
 When two graphs differ, the difference can be located:
 
-\begin{theorem}[\lean{exists_local_mismatch}]
+\begin{theorem}[The first mismatch is local]
 \label{thm:mismatch}
-If some key of one graph is absent from the other, there is a node all of
-whose successors have partners in the other graph while its own observation
-matches no node there.
+For any shape, let $\mathrm{out}_1$ have no infinite forward path and let
+$k_1$, $k_2$ be well-defined keys. If some node $a$ of the first graph
+has a key that no node of the second graph has, then there is a node $x$
+of the first graph such that every successor of $x$ has a key that occurs
+in the second graph, while
+$F(k_1)(\mathrm{out}_1(x)) \not\approx F(k_2)(\mathrm{out}_2(b))$ for
+every node $b$ of the second graph.
+\mc \lean{exists_local_mismatch}.
 \end{theorem}
+\begin{proof}
+By well-foundedness choose $x$ minimal, along the successor relation,
+among the nodes whose key is absent from the second graph; its successors
+then have keys that occur there. If $F(k_1)(\mathrm{out}_1(x)) \approx
+F(k_2)(\mathrm{out}_2(b))$ for some $b$, well-definedness would give
+$k_1(x) = k_2(b)$.
+\end{proof}
 
-So the first mismatch reported is at an instruction, not somewhere below
-it.
+So the first mismatch reported is at an instruction whose operands all
+have partners: the difference is in that instruction's own label or in
+how it is wired, not somewhere below it.
 
 % ===========================================================================
 \section{Regions, loops and program transformations}
@@ -550,78 +1484,323 @@ program over named locations to its graph, for a generic region-structured
 IR chosen to exercise the approach: four instructions (\textit{copy},
 \textit{compute}, \textit{transform}, \textit{loop}), no branches, nested
 loops, and a machine with as many registers and as much memory as a
-program asks for.
+program asks for. The measurements of Section~\ref{sec:eval} use a
+translation written in Python; the theorems of this section are about
+mathematical models of that translation, which we define here in full for
+straight-line code and describe precisely for loops and groups.
+Section~\ref{sec:limits} states what connects the models to the Python.
 
-\paragraph{Translation.} There is a node per instruction; its operands are
-the instructions that last wrote its sources, in source order, preceded by
-the entry node of the enclosing region. A region (the program, a loop, or a
-group of instructions that may be emitted in any order) has an entry node
-and an exit node; the exit takes the region's sinks as a multiset, and
-exits are the only commutative nodes. A value carried round a loop is a
-\emph{carry} node that the body reads, closed by a \emph{latch} node at the
-end of the body. No back edge is needed, so the graph of a program with
-loops stays acyclic and the one-pass results of Section~\ref{sec:compiler}
-apply to it. The device is that of the RVSDG's theta
-nodes~\cite{reissmann2020}.
+\subsection{Straight-line code}
+
+\begin{definition}[Programs and their graphs]
+\label{def:translate}
+An \emph{instruction} over a set $\mathit{Loc}$ of locations is a triple
+$i = (\ell, \bar s, d)$ of a label, a list of source locations and a
+destination location. A \emph{program} is a list of instructions. An
+\emph{environment} is a partial function $\eta$ from locations to
+natural numbers: the number of the instruction that last wrote each
+location. The graph of a program is a list of nodes, each a label with a
+list of operands, an operand being a node number or $\bot$ (``never
+written''):
+\[
+  \tr(\varepsilon, \eta, n) = \varepsilon, \qquad
+  \tr\bigl((\ell,\bar s,d) \cdot p,\ \eta,\ n\bigr) =
+  (\ell, \eta(\bar s)) \cdot \tr\bigl(p,\ \eta\upd{d}{n},\ n+1\bigr),
+\]
+where $\eta(\bar s)$ applies $\eta$ to each source. We write
+$\tr(p) = \tr(p, \emptyset, 0)$; its $k$-th node is the $k$-th
+instruction of $p$, and its operands are the instructions that last wrote
+its sources, in source order. For a function $\sigma$ on locations,
+$\sigma(p)$ is $p$ with $\sigma$ applied to every source and destination.
+\mc \lean{Instr}, \lean{translate}, \lean{Instr.rename}.
+\end{definition}
 
 Locations disappear in the translation. We prove that they disappear
-correctly, on Lean models of it.
+correctly.
 
-\begin{theorem}[\lean{translate_rename}]
-For straight-line code, renaming locations by an injective map gives the
-same graph, node for node.
+\begin{theorem}[Renaming]
+\label{thm:rename}
+If $\sigma : \mathit{Loc} \to \mathit{Loc}'$ is injective then
+$\tr(\sigma(p)) = \tr(p)$, node for node. More generally
+$\tr(\sigma(p), \eta', n) = \tr(p, \eta, n)$ whenever
+$\eta'(\sigma(x)) = \eta(x)$ for all $x$.
+\mc \lean{translate_rename}.
 \end{theorem}
+\begin{proof}
+Induction on $p$. The first nodes agree because
+$\eta'(\sigma(\bar s)) = \eta(\bar s)$. The hypothesis is preserved by the
+update: $\eta'\upd{\sigma(d)}{n}(\sigma(x)) = \eta\upd{d}{n}(x)$, since
+$\sigma(x) = \sigma(d)$ exactly when $x = d$ by injectivity.
+\end{proof}
 
-Register allocation is not injective: registers are reused. Write a program
-over values and let an \emph{allocation} map values to locations. For
-straight-line code the allocation is \emph{valid} when every source an
-instruction reads is the value its location holds at that point. Across
-loops, validity (\lean{ValidL}) has two more clauses: a loop body does not
-write the location of a value it reads but never writes (the register of a
-loop-invariant value is not reused inside the loop), and at the end of a
-loop body every carried value is in its location.
+Register allocation is not injective: a register is reused once its value
+is dead. Write the program over \emph{values}
+and let an \emph{allocation} $\alpha$ map values to locations.
 
-\begin{theorem}[\lean{translate_alloc}, \lean{translateL_alloc},
-  \lean{translateL_two_allocs}]
+\begin{definition}[Valid allocation, straight-line]
+\label{def:valid}
+A \emph{holder} is a partial function $h$ from locations to values: the
+value each location currently holds. The allocation $\alpha$ is
+\emph{valid} for $p$ from $h$ when
+$\mathrm{Valid}(p, h)$ holds, defined by: $\mathrm{Valid}(\varepsilon, h)$
+always holds, and
+\[
+  \mathrm{Valid}\bigl((\ell,\bar s,d)\cdot p,\ h\bigr) \iff
+  \bigl(\forall v \in \bar s.\ h(\alpha(v)) = v\bigr) \;\wedge\;
+  \mathrm{Valid}\bigl(p,\ h\upd{\alpha(d)}{d}\bigr) .
+\]
+That is, every source an instruction reads is the value its location
+holds at that point, where writing a value to a location evicts whatever
+was there. $\alpha$ is valid for $p$ when it is valid from the empty
+holder.
+\mc \lean{Alloc.Valid}.
+\end{definition}
+
+This is what a correct allocator guarantees on straight-line code: no
+value is read after its register has been given to another value.
+
+\begin{theorem}[Allocation with reuse, straight-line]
+\label{thm:alloc0}
+If $\alpha$ is valid for $p$ then $\tr(\alpha(p)) = \tr(p)$, node for
+node. Hence two valid allocations $\alpha$, $\beta$ of one program give
+$\tr(\alpha(p)) = \tr(\beta(p))$, however differently they reuse
+locations.
+\mc \lean{translate_alloc}, \lean{translate_two_allocs}.
+\end{theorem}
+\begin{proof}
+Induction on $p$ with the invariant: for every value $v$ with
+$h(\alpha(v)) = v$, $\eta'(\alpha(v)) = \eta(v)$, where $\eta'$ and
+$\eta$ are the environments of the allocated program and of the value
+program. Validity says each source $v$ read has $h(\alpha(v)) = v$, so
+the operands agree. After the write of $d$ at node $n$ the holder of
+$\alpha(d)$ is $d$ and both environments map it to $n$; a value $v \ne d$
+still held satisfies $\alpha(v) \ne \alpha(d)$, so neither side changed.
+\end{proof}
+
+\subsection{Loops}
+
+For loops a program is a list of \emph{tokens}: an instruction, a
+\emph{loop-begin} carrying the loop's label, or a \emph{loop-end}. The
+translation $\tr_L$ keeps a stack of \emph{open regions} and the list of
+nodes emitted so far. A region records its \emph{entry} node, the set of
+locations its body writes (found by looking ahead to the matching
+loop-end), the last writer inside the region of each location, and the
+\emph{carries} it has created. The steps are:
+\begin{itemize}[leftmargin=*,nosep]
+\item \emph{Reading $r$.} If the innermost region has a last writer of
+  $r$, that node is the operand. Otherwise the value is looked up in the
+  enclosing regions in the same way; and if the innermost region is a
+  loop whose body writes $r$, a \emph{carry} node with operands (the
+  loop's entry, the value found outside) is emitted, recorded as the
+  region's definition of $r$, and returned. A carry is thus created at
+  the first read, in a loop body, of a location that the body later
+  writes: the value that goes round the loop.
+\item \emph{An instruction} $(\ell, \bar s, d)$ reads its sources in
+  order, emits a node labelled $\ell$ whose operands are the entry of the
+  innermost region followed by the results, and becomes the last writer
+  of $d$ in that region.
+\item \emph{Loop-begin} emits an entry node, with the enclosing entry as
+  operand, and opens a region.
+\item \emph{Loop-end} emits, for each carry of the region, a \emph{latch}
+  node with operands (the carry, the region's last writer of that
+  location), then an \emph{exit} node, and closes the region; the last
+  writers of the body override those of the enclosing region.
+\end{itemize}
+The whole program is wrapped in a start node and a final node. The
+operands of an exit or final node are $\mathrm{sinks}(g, e)$ for the
+nodes $g$ emitted so far and the region's entry $e$; the theorem below
+holds for any function $\mathrm{sinks}$. No back edge is created, so the
+graph of a program with loops stays acyclic and the one-pass results of
+Section~\ref{sec:compiler} apply to it. The device is that of the RVSDG's
+theta nodes~\cite{reissmann2020}.
+
+\begin{definition}[Valid allocation, with loops]
+\label{def:validL}
+An allocation $\alpha$ of a token program over values is \emph{valid}
+when, following the holder as in Definition~\ref{def:valid}:
+\begin{enumerate}[leftmargin=*,nosep]
+\item every source read is the value its location holds at that point;
+\item (\emph{loop-invariant values keep their register}) when an
+  instruction reads a value $v$ that an enclosing open loop has not yet
+  written and whose body never writes $v$, the allocated body of that
+  loop does not write the location $\alpha(v)$;
+\item (\emph{carried values are back in place}) at each loop-end, every
+  value carried by that loop is held by its location.
+\end{enumerate}
+\mc \lean{ValidL}, \lean{ValidProg}.
+\end{definition}
+
+\begin{theorem}[Allocation with reuse, across loops]
 \label{thm:alloc}
-A valid allocation leaves the graph of a program unchanged, node for node,
-at any loop nesting depth. Hence two valid allocations of one program give
-equal graphs, however differently they reuse locations.
+If $\alpha$ is valid for a token program $p$, at any loop nesting depth,
+then $\tr_L(\alpha(p)) = \tr_L(p)$, node for node. Hence two valid
+allocations of one program give equal graphs.
+\mc \lean{run_alloc}, \lean{translateL_alloc},
+\lean{translateL_two_allocs}.
 \end{theorem}
+\begin{proof}[Proof sketch]
+Induction on the token list, relating the region stack of the value
+program to that of the allocated program. The invariant has two parts.
+The stacks have the same shape: equal entries, corresponding carries, and
+the allocated body of each open loop writes $\alpha(v)$ whenever the
+value body writes $v$. And for every value $v$ held by its location, the
+two stacks agree on where $v$ is defined, region by region from the
+innermost outwards. Clause~1 makes each read find the same node on both
+sides. Clause~2 makes the two sides create a carry in the same cases: the
+allocated program creates one when the body writes the \emph{location},
+the value program when the body writes the \emph{value}, and the clause
+excludes the case where only the former holds. Clause~3 makes the latches
+at a loop-end read the same last writers.
+\end{proof}
 
-\paragraph{Reordering.} Two instructions are \emph{independent} when
-neither writes a location the other reads or writes. Reordering generated
-by swapping adjacent independent instructions is the equivalence of
-Mazurkiewicz traces~\cite{mazurkiewicz1987}.
+Only this direction is proved: a valid allocation gives an equal graph.
 
-\begin{theorem}[\lean{reorder_giso}, \lean{reorder_keys_multiset}]
+\subsection{Reordering independent instructions}
+
+\begin{definition}[Independence; reordering]
+\label{def:indep}
+Instructions $i = (\ell, \bar s, d)$ and $j = (\ell', \bar s', d')$ are
+\emph{independent} when $d \ne d'$, $d \notin \bar s'$ and
+$d' \notin \bar s$: neither writes a location the other reads or writes.
+$p'$ is a \emph{reordering} of $p$ when it is obtained by swapping
+adjacent independent instructions, any number of times.
+\mc \lean{Indep}, \lean{Reorder}.
+\end{definition}
+
+Reordering in this sense is the equivalence of Mazurkiewicz
+traces~\cite{mazurkiewicz1987}. For the statement, let each node carry
+its number, so that a graph is a list of triples $(k, \ell, \bar o)$; a
+permutation $\pi$ of $\mathbb{N}$ acts on a node by renumbering it and
+its operands. Two such graphs are \emph{isomorphic} when some $\pi$
+carries the nodes of one onto a permutation of the nodes of the other.
+The \emph{term} of a node is its label applied to the terms of its
+operands (and $\bot$ for an operand never written), a finite tree.
+
+\begin{theorem}[Reordering, straight-line]
 \label{thm:reorder}
-For straight-line code, with reuse of locations allowed, programs related
-by swaps of adjacent independent instructions have isomorphic graphs, by
-an explicit permutation of node numbers. With each node labelled by the
-term it computes, the two graphs have the same labels with the same
-multiplicities.
+If $p'$ is a reordering of $p$, with reuse of locations allowed, then
+\begin{enumerate}[leftmargin=*,nosep]
+\item the numbered graphs of $p$ and $p'$ are isomorphic;
+\item the multiset of terms of the nodes of $\tr(p)$ equals that of
+  $\tr(p')$.
+\end{enumerate}
+\mc \lean{reorder_giso}, \lean{reorder_keys_multiset}.
 \end{theorem}
+\begin{proof}[Proof sketch]
+It suffices to treat one swap, of independent $i$, $j$ at positions $m$
+and $m+1$ after a common prefix, and to compose. (1) Take $\pi$ to be the
+transposition of $m$ and $m+1$. The prefix produces the same nodes, with
+operands below $m$, fixed by $\pi$. Since $j$ does not read the
+destination of $i$, its operands are the same in either order, and
+likewise for $i$; so the two nodes are exchanged. After both, the
+environments of the two programs differ exactly by $\pi$, because the
+destinations are distinct, and a short induction shows that translating
+the common suffix from environments that differ by $\pi$ gives graphs
+that differ by $\pi$. (2) The same induction with terms in place of node
+numbers: after the swap the two programs assign the same term to every
+location, so the suffix produces the same terms.
+\end{proof}
 
-Inside a loop a swap also moves the carry and latch nodes, so for regions
-we name a node after what produced it (the instruction, the region it
-opens or closes, or the carried location of a loop) and take a graph to be
-a multiset of named nodes.
+Part~2 is what a key-based comparison uses: listing the nodes in the
+order of their terms gives the same sequence for both programs.
 
-\begin{theorem}[\lean{instrStep_comm}, \lean{runN_move}, \lean{reorder_graphN}]
+Inside a loop a swap moves more than two nodes, because the carry nodes
+created at first reads and the latch nodes at the loop end change places
+too. For regions we therefore \emph{name} nodes instead of numbering
+them.
+
+\begin{definition}[The named model]
+\label{def:named}
+Every token carries a tag, distinct tokens distinct tags. A node is named
+after what produced it: the instruction with tag $t$; the entry or the
+exit of the region opened by the token $t$; the carry or the latch of
+location $r$ in the loop $t$; the start; the final node. A token is a
+tagged instruction, the opening of a region (a \emph{loop}, or a
+\emph{group}: a set of instructions and regions that may be emitted in
+any order, which has no carries), or a close. The graph $\tr_N(p)$ is the
+\emph{multiset} of the named nodes, each with its label and the names of
+its operands, produced by the translation of the previous subsection. The
+exit of a region takes its operands from $\mathrm{sinks}(M, e)$ where $M$
+is the multiset of the region's nodes; the theorem holds for any such
+function.
+\mc \lean{Named.Name}, \lean{Named.runN}, \lean{Named.graphN}.
+\end{definition}
+
+In this model an isomorphism that respects names is equality of
+multisets. A \emph{balanced block} is a list of tokens in which every
+close matches an open of the block and conversely: a sequence of
+instructions and whole regions.
+
+\begin{theorem}[Reordering inside and across regions]
 \label{thm:reorderN}
-In the named model, the graph of a program is unchanged by (i)~swapping
-adjacent independent instructions at any nesting depth, including among
-the members of a group, and (ii)~moving an instruction across a whole
-block of loops and groups all of whose instructions are independent of it.
+$\tr_N(p) = \tr_N(p')$ whenever $p'$ is obtained from $p$ by any sequence
+of the following steps and their inverses:
+\begin{enumerate}[leftmargin=*,nosep]
+\item swapping two adjacent independent instructions, at any nesting
+  depth, in a loop body or among the members of a group;
+\item moving an instruction $j$ from just before a balanced block $B$ to
+  just after it, when every instruction in $B$, at any depth, is
+  independent of $j$.
+\end{enumerate}
+\mc \lean{Named.instrStep_comm}, \lean{Named.runN_move},
+\lean{Named.reorder_graphN}.
 \end{theorem}
+\begin{proof}[Proof sketch]
+The translation is a fold of one state transformer per token over the
+state (definitions of each location at each depth, carries created,
+multiset of nodes of each open region). (1) The transformers of two
+independent instructions commute, for any stack of open regions. The
+lookups of one do not see the write of the other; a carry created by
+either is recorded in a set keyed by depth and location, so the order of
+creation leaves no trace; and the nodes are added to a multiset. The
+prefix before the swap is handled by showing that the two programs give
+every enclosing region the same set of written locations, so the prefix
+runs identically. (2) By induction on $B$, the transformer of $j$,
+executed at the depth where $j$ stands, commutes with each token of $B$
+executed at its own depth. For an instruction of $B$ this is a
+strengthening of (1) across regions opened above $j$, which requires
+that those regions do not write the locations of $j$; independence from
+every instruction of $B$ gives that. Opens and closes of $B$ do not
+touch the locations of $j$ for the same reason.
+\end{proof}
 
-For graphs that do have cycles, an isomorphism carries strongly connected
-components onto components, so isomorphic graphs have isomorphic
-condensations, and the condensation is acyclic (\lean{Iso.condensation},
-\lean{condensation_antisymm}). A bisimulation that is a map sends each
-component into one component (\lean{sc_map_of_functional_bisim}); a
-bisimulation that is not a map need not preserve components.
+The numbered model of Theorem~\ref{thm:alloc} and the named model are
+separate definitions; that they agree up to naming is not proved. In the
+named model the exit's operands are a function of a multiset, which
+builds the commutativity of the exit node into the type. Swapping two
+whole regions with each other is tested but not proved.
+
+\subsection{Graphs with cycles}
+
+For graphs that do have cycles, call $u$, $v$ \emph{strongly connected}
+when $u \rto v$ and $v \rto u$, and let the \emph{condensation} of $G$ be
+its quotient by this equivalence, with an edge between two classes when
+some members have one.
+
+\begin{proposition}[Components]
+\label{prop:scc}
+\leavevmode
+\begin{enumerate}[leftmargin=*,nosep]
+\item An isomorphism under any $E$ carries components onto components,
+  and so induces an isomorphism of the condensations.
+\item In the condensation, two classes each reachable from the other are
+  equal.
+\item If the graph of a function $f : V \to W$ is a bisimulation under
+  $E$, then $f$ sends strongly connected nodes to strongly connected
+  nodes.
+\end{enumerate}
+\mc \lean{Iso.sc_iff}, \lean{Iso.condensation},
+\lean{condensation_antisymm}, \lean{sc_map_of_functional_bisim}.
+\end{proposition}
+\begin{proof}[Proof sketch]
+An isomorphism preserves and reflects paths. A path between classes lifts
+to a path between members, because members of one class reach each other.
+A bisimulation matches paths, not only edges, by induction on the path;
+for a function the matching path ends at the image.
+\end{proof}
+
+A bisimulation that is not a function need not preserve components: a
+self-loop is bisimilar to an infinite path.
 
 % ===========================================================================
 \section{Verified kernels and checked results}
@@ -866,7 +2045,9 @@ ones, where the price of the bijection is one traversal.
 \paragraph{Artifact.} The Lean development (40 files, about 8{,}400
 lines), the Pia kernels, the Python drivers and the measurements are at
 \url{https://github.com/deanberris/meta-graph-equivalence} under the
-Apache-2.0 licence. \todo{Pin a commit or release tag, and archive it
+Apache-2.0 licence. \todo{The repository is private at the time of this
+draft, so the link does not resolve for readers of the draft; the paper
+is written to be read without it.} \todo{Pin a commit or release tag, and archive it
 (for example on Zenodo) for the submitted version.} A continuous
 integration job builds the proofs and checks that every declaration is
 free of \texttt{sorry} and uses only the three standard axioms.
@@ -885,40 +2066,69 @@ independently of how its proof was found.
 
 % ===========================================================================
 \appendix
-\section{Where each theorem is proved}
+\section{The formal development}
 \label{app:index}
 
-Table~\ref{tab:index} maps the numbered results to source files in the
-directory \file{MetaGraph/}. The repository's \file{README.md} lists every
-headline declaration.
+\paragraph{What the checker assumes.} The proofs are checked by the Lean~4
+kernel against the definitions of Mathlib. They use the three axioms on
+which Mathlib's classical mathematics rests, and no others: propositional
+extensionality (\texttt{propext}), soundness of quotients
+(\texttt{Quot.sound}) and the axiom of choice (\texttt{Classical.choice}).
+No declaration is left unproved (no \texttt{sorry}). Graphs are Mathlib's
+\lean{Digraph}: a type of nodes with a binary relation. Finiteness, where
+a statement needs it, is an explicit hypothesis.
 
-\begin{table}[h]
+\paragraph{How the statements were transcribed.} Each numbered statement
+was written from the Lean statement named on its \textsf{Lean:} line. The
+correspondence of notation is as follows. A relation $R \subseteq V
+\times W$ is a function \lean{V → W → Prop}; ``there is an isomorphism''
+is \lean{Nonempty (Iso G H E)}; $E_\kappa$ is \lean{labelRel}; a tuple is
+a list; $E\ind{\bar a}{\bar b}$ is \lean{individualiseList} applied to the
+list of pairs; ``no infinite forward path'' is well-foundedness of the
+converse of the edge relation; a multiset of successor colours is given
+by its counting function; a partial function is a function into an option
+type.
+
+\paragraph{Where each result is proved.} Table~\ref{tab:index} maps the
+numbered results to source files of the development (directory
+\file{MetaGraph/}).
+
+\begin{table}[!htb]
 \centering
 \small
-\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.47\linewidth}>{\raggedright\arraybackslash}X@{}}
 \toprule
 Result & Files \\
 \midrule
-Section~\ref{sec:prelim} & \file{Basic}, \file{Counting}, \file{Difunctional} \\
-Theorem~\ref{thm:iso} and Section~\ref{sec:iso} & \file{IsoBisim},
-  \file{Counterexample}, \file{Counting}, \file{Saturation},
-  \file{Abstraction}, \file{EAware} \\
+Definitions of Section~\ref{sec:prelim},
+  Propositions~\ref{prop:closed}, \ref{prop:difunctional},
+  Example~\ref{ex:fork} &
+  \file{Basic}, \file{Counting}, \file{Difunctional} \\
+Theorem~\ref{thm:iso}, Proposition~\ref{prop:counter} &
+  \file{IsoBisim}, \file{Counterexample}, \file{Counting} \\
+Propositions~\ref{prop:saturation}, \ref{prop:prune} &
+  \file{Saturation}, \file{Abstraction}, \file{EAware} \\
 Theorem~\ref{thm:cr} & \file{Refinement}, \file{ColourRefinement} \\
-Theorem~\ref{thm:irk} & \file{Discrete}, \file{IRDepth}, \file{IRBounds} \\
-Theorem~\ref{thm:hanging} & \file{Hanging}, \file{Trees}, \file{Forests} \\
-Theorems~\ref{thm:layered}, \ref{thm:tree} & \file{Layered}, \file{Rooted} \\
+Theorem~\ref{thm:irk}, Proposition~\ref{prop:aut} &
+  \file{Discrete}, \file{IRDepth}, \file{IRBounds} \\
+Theorems~\ref{thm:assembly}, \ref{thm:hanging}, \ref{thm:outtree} &
+  \file{Hanging}, \file{Trees}, \file{Forests} \\
+Theorems~\ref{thm:layassembly}, \ref{thm:layered}, \ref{thm:tree} &
+  \file{Layered}, \file{Rooted} \\
 Theorem~\ref{thm:amenable} & \file{Amenable} \\
 Theorem~\ref{thm:gvn} & \file{Extensional} \\
 Theorem~\ref{thm:rank} & \file{RankRefinement} \\
-Theorem~\ref{thm:ports} & \file{Ports}, \file{PortSpec} \\
-Theorem~\ref{thm:mixed} and ties & \file{Mixed}, \file{MixedTies},
-  \file{MixedSearch}, \file{Twins}, \file{PortedUsers} \\
-Local canonicalisation, shapes & \file{LocalCanon}, \file{Shape},
-  \file{ShapeEquiv} \\
-Theorem~\ref{thm:mismatch} & \file{Mismatch} \\
-Renaming and Theorem~\ref{thm:alloc} & \file{Rename}, \file{Alloc}, \file{AllocLoops} \\
-Theorems~\ref{thm:reorder}, \ref{thm:reorderN} & \file{Reorder},
-  \file{ReorderRegions}, \file{SCC} \\
+Theorem~\ref{thm:ports} & \file{Ports} \\
+Theorem~\ref{thm:mixed}, invariant keys, Proposition~\ref{prop:mark} &
+  \file{Mixed}, \file{MixedTies}, \file{MixedSearch}, \file{Twins},
+  \file{PortedUsers} \\
+Theorems~\ref{thm:nf}, \ref{thm:shape}, \ref{thm:mismatch} &
+  \file{LocalCanon}, \file{Shape}, \file{ShapeEquiv}, \file{Mismatch} \\
+Theorems~\ref{thm:rename}, \ref{thm:alloc0}, \ref{thm:alloc} &
+  \file{Rename}, \file{Alloc}, \file{AllocLoops} \\
+Theorems~\ref{thm:reorder}, \ref{thm:reorderN},
+  Proposition~\ref{prop:scc} &
+  \file{Reorder}, \file{ReorderRegions}, \file{SCC} \\
 Section~\ref{sec:kernels} & \file{KernelSpec}, \file{RoundSpec},
   \file{PortSpec}; kernels in \file{bench/pia/Bisim.pia} \\
 \bottomrule

@@ -621,3 +621,24 @@ and files it produced.
       (Cai, Fürer and Immerman).
     - Open: the gluing theorem, a machine-checked cost statement, witness
       checkers. → #75, #76.
+
+47. **Make the paper a self-contained PDF: render the mathematics that is
+    in Lean in LaTeX, so that reviewers need neither Lean nor access to
+    the repository.** (2026-12-14)
+    - → `paper/main.tex`, sections 2 to 6 rewritten; 14 pages became 28.
+    - Every definition is now given in ordinary notation (assemblable,
+      pinned, hanging, layered, colour counts, port graphs, mixed graphs,
+      canonical forms, local canonicalisers, shapes, the translation,
+      valid allocations, independence, the named model), every result is
+      stated in full and followed by a proof or a proof sketch written
+      from the Lean proof, and a `Lean:` line names the declarations.
+    - New in the text, already proved in Lean: the assembly theorems as
+      statements of their own, the bound on automorphisms, out-trees and
+      forests, saturation and pruning, the general pattern for shapes,
+      individualisation for mixed graphs, strongly connected components.
+    - Checked: all 166 Lean names cited exist in `MetaGraph/` or Mathlib;
+      the PDF builds with no warnings.
+    - Not checked by any tool: that each statement in the paper says what
+      the Lean statement says. The paper says so.
+    - The artifact link in the paper does not resolve while the repository
+      is private; marked as an open note in the PDF. → #73.
