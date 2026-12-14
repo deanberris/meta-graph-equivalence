@@ -1277,8 +1277,8 @@ replacing the labelling $\kappa$ by $x \mapsto (\kappa(x), [x = a])$.
 Let $b$ be any node of $H$.
 \begin{enumerate}[leftmargin=*,nosep]
 \item A mixed isomorphism $G \to H$ with $r \mapsto s$ exists if and only
-  if, for some node $a$ of $G$, one exists between $G$ with $a$ marked
-  and $H$ with $b$ marked.
+  if, for some node $a$ of $G$, one exists, again with $r \mapsto s$,
+  between $G$ with $a$ marked and $H$ with $b$ marked.
 \item If an automorphism $g$ of $G$ fixes $r$ and sends $a'$ to $a$, the
   candidate $a'$ succeeds in (1) whenever $a$ does.
 \item Call distinct nodes $x$, $y$ \emph{twins} when they have equal
@@ -1325,9 +1325,9 @@ operand names, such that
   the same set of entries as $xs$.
 \end{enumerate}
 Naturality says that the canonical form is computed from the instruction
-alone: it may change the label and permute, by a rule depending on the
-label and the number of operands, the operand positions, but it cannot
-inspect which nodes the operands are. An \emph{isomorphism up to $\nf$}
+alone: it may change the label and rearrange the operand positions, by a
+rule that depends only on the label and the number of operands, but it
+cannot inspect which nodes the operands are. An \emph{isomorphism up to $\nf$}
 between graphs $\mathrm{out}_1$ on $V$ and $\mathrm{out}_2$ on $W$ is a
 bijection $e : V \to W$ such that, for every $a$ with
 $\mathrm{out}_1(a) = (l, xs)$, the pairs $(l, e(xs))$ and
@@ -1711,8 +1711,9 @@ them.
 
 \begin{definition}[The named model]
 \label{def:named}
-Every token carries a tag, distinct tokens distinct tags. A node is named
-after what produced it: the instruction with tag $t$; the entry or the
+Every token carries a tag; in use, distinct tokens have distinct tags,
+though the theorem does not need it. A node is named after what produced
+it: the instruction with tag $t$; the entry or the
 exit of the region opened by the token $t$; the carry or the latch of
 location $r$ in the loop $t$; the start; the final node. A token is a
 tagged instruction, the opening of a region (a \emph{loop}, or a

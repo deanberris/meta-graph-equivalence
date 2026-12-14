@@ -636,7 +636,7 @@ and files it produced.
       statements of their own, the bound on automorphisms, out-trees and
       forests, saturation and pruning, the general pattern for shapes,
       individualisation for mixed graphs, strongly connected components.
-    - Checked: all 166 Lean names cited exist in `MetaGraph/` or Mathlib;
+    - Checked: every Lean name cited exists in `MetaGraph/` or Mathlib;
       the PDF builds with no warnings.
     - Not checked by any tool: that each statement in the paper says what
       the Lean statement says. The paper says so.
