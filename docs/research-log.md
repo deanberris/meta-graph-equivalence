@@ -654,3 +654,10 @@ and files it produced.
       public, and accepted the history as it stands.
     - → `paper/main.tex`: removed the note that the artifact link does
       not resolve. Pinning and archiving a commit stays open. → #73.
+
+50. **Pin a commit and tag a release for the paper.** (2026-12-17)
+    - → `paper/main.tex` names the release `paper-v0.1`; the tag is put
+      on the merge commit that contains this entry, with the PDF built
+      from it attached to the release.
+    - Not done: an archive with a DOI (Zenodo), which needs the owner's
+      account. → #73.
