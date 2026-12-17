@@ -661,3 +661,10 @@ and files it produced.
       from it attached to the release.
     - Not done: an archive with a DOI (Zenodo), which needs the owner's
       account. → #73.
+
+51. **Archive the release on Zenodo and cite the DOI.** (2026-12-17)
+    - → `.zenodo.json` and `CITATION.cff`: title, the two authors,
+      licence, for Zenodo's GitHub integration to read at release time.
+    - Waiting on the owner: Zenodo's integration is switched on from the
+      owner's Zenodo account, and it archives only releases published
+      after that. The DOI goes into the paper once it exists. → #73.

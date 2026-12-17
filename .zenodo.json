@@ -1,0 +1,11 @@
+{
+  "title": "Graph Isomorphism as Bisimulation with a Bijection: A Machine-Checked Meta-Graph Approach to the Equivalence of Compiler Instruction Graphs (artifact)",
+  "description": "Lean 4 (Mathlib) proofs, Pia kernels, Python drivers, measurements and the paper source for the meta-graph approach to graph isomorphism under a node compatibility relation E: an isomorphism under E is exactly a bisimulation under E that is a bijection.",
+  "upload_type": "software",
+  "license": "Apache-2.0",
+  "creators": [
+    { "name": "Berris, Dean Michael", "affiliation": "d-Matrix" },
+    { "name": "Kulkarni, Sagar", "affiliation": "d-Matrix" }
+  ],
+  "keywords": ["graph isomorphism", "bisimulation", "colour refinement", "Lean 4", "Mathlib", "compilers", "formal verification"]
+}

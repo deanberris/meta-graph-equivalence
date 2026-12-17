@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "Graph Isomorphism as Bisimulation with a Bijection: A Machine-Checked Meta-Graph Approach to the Equivalence of Compiler Instruction Graphs (artifact)"
+type: software
+authors:
+  - family-names: Berris
+    given-names: Dean Michael
+    affiliation: d-Matrix
+  - family-names: Kulkarni
+    given-names: Sagar
+    affiliation: d-Matrix
+license: Apache-2.0
+repository-code: "https://github.com/deanberris/meta-graph-equivalence"
+version: paper-v0.1
