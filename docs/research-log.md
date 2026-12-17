@@ -648,3 +648,9 @@ and files it produced.
     - → `paper/main.tex` author block; `paper/README.md`.
     - The affiliation "d-Matrix" is taken from the addresses; the owner
       has not stated it in words.
+
+49. **The repository is public.** (2026-12-17)
+    - The owner, with approval, changed the repository's visibility to
+      public, and accepted the history as it stands.
+    - → `paper/main.tex`: removed the note that the artifact link does
+      not resolve. Pinning and archiving a commit stays open. → #73.
