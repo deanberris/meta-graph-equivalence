@@ -642,3 +642,9 @@ and files it produced.
       the Lean statement says. The paper says so.
     - The artifact link in the paper does not resolve while the repository
       is private; marked as an open note in the PDF. → #73.
+
+48. **Add Sagar Kulkarni as a co-author, with the d-Matrix email
+    addresses of both authors.** (2026-12-17)
+    - → `paper/main.tex` author block; `paper/README.md`.
+    - The affiliation "d-Matrix" is taken from the addresses; the owner
+      has not stated it in words.

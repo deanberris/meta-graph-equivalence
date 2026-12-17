@@ -25,8 +25,10 @@ is not kept in the repository.
   declarations it transcribes. When a Lean statement changes, change the
   statement in the paper with it: the transcription is by hand and no
   tool checks it.
-- **Authors.** The first author is fixed. Nobody else is named, as an
-  author or in the acknowledgements, until they have agreed to it.
+- **Authors.** Dean Michael Berris (first author) and Sagar Kulkarni,
+  both at d-Matrix, added at the owner's request on 2026-12-17. Nobody
+  else is named, as an author or in the acknowledgements, until they have
+  agreed to it.
 - Red notes in the PDF are open items. `\draftfalse` in `main.tex` hides
   them.
 - Entries in `refs.bib` are grouped by how well they were checked.
