@@ -723,3 +723,11 @@ and files it produced.
       reviews of the draft, as the owner asked. `paper/README.md`.
     - One note is left open in the paper: the wording of the statement
       on AI assistance. → #73.
+
+57. **The statement on AI assistance stands; name the harness and the
+    models.** (2026-12-18)
+    - The owner confirmed the wording. → `paper/main.tex` now names the
+      harness and the two models, taken from the `Co-Authored-By`
+      trailers of the commits (56 and 33 commits).
+    - No open note is left in the paper's text. Still open before
+      submission: unchecked references and baselines. → #73.
