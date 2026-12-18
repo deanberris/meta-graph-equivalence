@@ -795,3 +795,12 @@ and files it produced.
       `README.md` and `paper/arxiv-metadata.md` follow.
     - Next: the owner publishes the release `paper-v0.2` on the merge
       commit; Zenodo then mints its DOI. → #73.
+62. **The owner published the release `paper-v0.2`; checked it and
+    recorded its DOI.**
+    - GitHub: the release is published, not a draft; the tag points at
+      `d4fb2f2`, the merge commit of #90; the attached PDF is 520,917
+      bytes, the size of the build.
+    - Zenodo: version `paper-v0.2`, DOI 10.5281/zenodo.25366723, both
+      authors, Apache-2.0, linked to the tag. → `README.md` lists the
+      DOI of each release. The paper keeps citing the DOI that resolves
+      to the latest archive. → #73.
