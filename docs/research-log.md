@@ -648,3 +648,23 @@ and files it produced.
     - → `paper/main.tex` author block; `paper/README.md`.
     - The affiliation "d-Matrix" is taken from the addresses; the owner
       has not stated it in words.
+
+49. **The repository is public.** (2026-12-17)
+    - The owner, with approval, changed the repository's visibility to
+      public, and accepted the history as it stands.
+    - → `paper/main.tex`: removed the note that the artifact link does
+      not resolve. Pinning and archiving a commit stays open. → #73.
+
+50. **Pin a commit and tag a release for the paper.** (2026-12-17)
+    - → `paper/main.tex` names the release `paper-v0.1`; the tag is put
+      on the merge commit that contains this entry, with the PDF built
+      from it attached to the release.
+    - Not done: an archive with a DOI (Zenodo), which needs the owner's
+      account. → #73.
+
+51. **Archive the release on Zenodo and cite the DOI.** (2026-12-17)
+    - → `.zenodo.json` and `CITATION.cff`: title, the two authors,
+      licence, for Zenodo's GitHub integration to read at release time.
+    - Waiting on the owner: Zenodo's integration is switched on from the
+      owner's Zenodo account, and it archives only releases published
+      after that. The DOI goes into the paper once it exists. → #73.

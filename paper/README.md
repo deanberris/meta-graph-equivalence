@@ -34,3 +34,9 @@ is not kept in the repository.
 - Entries in `refs.bib` are grouped by how well they were checked.
 
 Open items before submission: #73.
+
+## Releases
+
+The paper names the release it describes (`paper-v0.N`). When the paper
+or the artifact it describes changes materially, bump the name in the
+artifact paragraph of `main.tex`, merge, and tag the merge commit.
