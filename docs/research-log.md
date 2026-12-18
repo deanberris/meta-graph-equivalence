@@ -668,3 +668,26 @@ and files it produced.
     - Waiting on the owner: Zenodo's integration is switched on from the
       owner's Zenodo account, and it archives only releases published
       after that. The DOI goes into the paper once it exists. → #73.
+
+52. **Cite the DOI of the archived release.** (2026-12-18)
+    - The owner published the release `paper-v0.1` on commit `eb0f760`,
+      with the PDF attached, and Zenodo archived it:
+      DOI `10.5281/zenodo.25362982`, as given by the owner.
+    - → `paper/main.tex` (artifact paragraph), `CITATION.cff`, README
+      badge.
+    - Checked against Zenodo's record: the DOI resolves, is the DOI of
+      this version (`paper-v0.1`, Apache-2.0, both authors, linked to the
+      GitHub tag), and the DOI for all versions is
+      `10.5281/zenodo.25362981`.
+
+53. **Prepare the arXiv submission package.** (2026-12-18)
+    - → `paper/Makefile`: `arxiv.tar.gz` (`main.tex`, `main.bbl`) is
+      unpacked and compiled alone with pdflatex, as arXiv does, and the
+      target lists the open notes. `paper/arxiv-metadata.md`: the text
+      for arXiv's form. `\pdfoutput=1` at the top of `main.tex`.
+    - Checked: the bundle builds on its own to the same 28 pages with no
+      undefined reference; the plain-text abstract is 1,842 characters.
+    - Not ready to submit: four notes are open in the text (date,
+      machine and runs behind the timings, further acknowledgements,
+      wording of the statement on AI assistance), and 17 references are
+      unchecked. → #73.
