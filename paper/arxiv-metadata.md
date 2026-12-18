@@ -18,7 +18,7 @@ We study when two directed graphs are isomorphic up to a node compatibility rela
 
 **Comments** (*suggested*)
 
-28 pages. Lean 4 proofs, kernels and measurements: https://doi.org/10.5281/zenodo.25362982
+29 pages. Lean 4 proofs, kernels and measurements: https://doi.org/10.5281/zenodo.25362982
 
 **Categories** (*suggested*)
 

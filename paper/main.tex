@@ -1997,8 +1997,22 @@ the node that merges values at a loop entry a different label at each
 nesting depth. We compare two programs instead of one, ask for a bijection
 and not only a partition, and prove both; a graph in which
 their congruence is equality is extensional in the sense of
-Definition~\ref{def:ext}, read with ordered operands. Congruence closure for common subexpressions is due to Downey,
-Sethi and Tarjan~\cite{downey1980}.
+Definition~\ref{def:ext}, read with ordered operands. Downey, Sethi and Tarjan~\cite{downey1980} study the dual, least relation:
+the congruence closure of an equivalence $C$ on a graph with ordered
+successors is the finest equivalence containing $C$ in which nodes with
+equivalent corresponding successors are equivalent. With $C$ the identity
+on an acyclic graph its classes are the common subexpressions, and they
+find them in time linear in the edges by fixing classes from the sinks
+upwards, which is the order of our one-pass colouring
+(Theorem~\ref{thm:rank}). They also allow unordered successors, by sorting
+a node's successors by class number before comparing, and note that some
+nodes may be ordered and others not, which is our mixed case
+(Definition~\ref{def:mixed}); on acyclic graphs with unordered successors
+they observe that the problem generalises rooted tree isomorphism. So
+linear-time detection of equal subexpressions within one acyclic graph,
+with commutative operators, is theirs. Ours is again the comparison of two
+graphs, the bijection, the question of ties between equal commutative
+operands (Proposition~\ref{prop:mark}), and the proofs.
 Tristan, Govereau and Morrisett~\cite{tristan2011} validate LLVM
 optimisations by building one hash-consed value graph for both functions
 and normalising it; equivalence up to sharing on acyclic graphs is their

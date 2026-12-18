@@ -764,3 +764,19 @@ and files it produced.
       said "almost linear time", which is the bound of Reif and Lewis
       that they compare against, not theirs.
     - `refs.bib`: moved out of "not read". Four remain there. → #73.
+
+60. **Read Downey, Sethi and Tarjan (JACM 1980), from a copy the owner
+    supplied.** (2026-12-18)
+    - Read in full. Congruence closure is the least relation where
+      Alpern, Wegman and Zadeck take the greatest. On an acyclic graph
+      with the identity as the starting relation it finds the common
+      subexpressions in `O(m)`, from the sinks up. §4.1 treats unordered
+      successors by sorting on class numbers, allows a mix of ordered and
+      unordered nodes, and notes the link to rooted tree isomorphism.
+    - Consequence: linear-time detection of equal subexpressions within
+      one acyclic graph, with commutative and mixed operands, is prior
+      work. → `paper/main.tex`, related work, now says so and states what
+      is ours (two graphs, the bijection, ties between equal commutative
+      operands, proofs). `docs/related-work.md` row rewritten.
+    - `refs.bib`: moved out of "not read". Three remain there (Stepp,
+      Tate and Lerner; Blom and Orzan; Zemlyachenko et al.). → #73.
