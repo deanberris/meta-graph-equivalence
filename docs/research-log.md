@@ -675,5 +675,7 @@ and files it produced.
       DOI `10.5281/zenodo.25362982`, as given by the owner.
     - → `paper/main.tex` (artifact paragraph), `CITATION.cff`, README
       badge.
-    - Not checked: the DOI was not resolved from this environment, and
-      whether it is the DOI of this version or of all versions.
+    - Checked against Zenodo's record: the DOI resolves, is the DOI of
+      this version (`paper-v0.1`, Apache-2.0, both authors, linked to the
+      GitHub tag), and the DOI for all versions is
+      `10.5281/zenodo.25362981`.

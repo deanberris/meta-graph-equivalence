@@ -2,6 +2,10 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25362982.svg)](https://doi.org/10.5281/zenodo.25362982)
 
+The badge is the archive of the release `paper-v0.1`. The DOI
+[10.5281/zenodo.25362981](https://doi.org/10.5281/zenodo.25362981) always
+resolves to the latest archived release.
+
 Repo for exploration of the relation between bisimulation and isomorphism
 equivalence using a meta-graph, formalised in Lean 4 with Mathlib.
 
