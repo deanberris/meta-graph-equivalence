@@ -1,5 +1,7 @@
 # meta-graph-equivalence
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25362982.svg)](https://doi.org/10.5281/zenodo.25362982)
+
 Repo for exploration of the relation between bisimulation and isomorphism
 equivalence using a meta-graph, formalised in Lean 4 with Mathlib.
 

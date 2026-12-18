@@ -668,3 +668,12 @@ and files it produced.
     - Waiting on the owner: Zenodo's integration is switched on from the
       owner's Zenodo account, and it archives only releases published
       after that. The DOI goes into the paper once it exists. → #73.
+
+52. **Cite the DOI of the archived release.** (2026-12-18)
+    - The owner published the release `paper-v0.1` on commit `eb0f760`,
+      with the PDF attached, and Zenodo archived it:
+      DOI `10.5281/zenodo.25362982`, as given by the owner.
+    - → `paper/main.tex` (artifact paragraph), `CITATION.cff`, README
+      badge.
+    - Not checked: the DOI was not resolved from this environment, and
+      whether it is the DOI of this version or of all versions.
