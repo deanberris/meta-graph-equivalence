@@ -731,3 +731,20 @@ and files it produced.
       trailers of the commits (56 and 33 commits).
     - No open note is left in the paper's text. Still open before
       submission: unchecked references and baselines. → #73.
+
+58. **Complete the reference checks.** (2026-12-18)
+    - The 17 entries entered from memory and the 5 known through later
+      papers were checked against Crossref records (authors, title,
+      venue, volume, pages, year); every DOI now in `refs.bib` resolves.
+      The four with no DOI (Milner; Aho, Hopcroft and Ullman; Aczel;
+      Weisfeiler and Leman) were checked against the reference list of a
+      paper that cites them, named in `refs.bib`.
+    - Corrections: Mazurkiewicz starts on page 278, not 279; for
+      Weisfeiler and Leman 9 is the issue, not the volume; the RVSDG
+      paper is cited in its journal version (ACM TECS 19(6), 2020).
+      Added: 22 DOIs and the pages of 8 entries.
+    - Not done: the five in the group "not read" (Stepp, Tate and Lerner;
+      Blom and Orzan; Zemlyachenko, Korneenko and Tyshkevich; Alpern,
+      Wegman and Zadeck; Downey, Sethi and Tarjan) could not be read from
+      here, as the publishers' sites refuse the fetch. Each is cited for
+      one standard attribution only. → #73.
