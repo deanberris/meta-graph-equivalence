@@ -748,3 +748,19 @@ and files it produced.
       Wegman and Zadeck; Downey, Sethi and Tarjan) could not be read from
       here, as the publishers' sites refuse the fetch. Each is cited for
       one standard attribution only. → #73.
+
+
+59. **Read Alpern, Wegman and Zadeck (POPL 1988), from a copy the owner
+    supplied.** (2026-12-18)
+    - Read in full. Their congruence on the value graph of one SSA
+      program (same label, congruent corresponding operands, maximal
+      fixed point, by Hopcroft's refinement in `O(E log E)`) is
+      bisimilarity of a port graph with itself. They also handle a
+      commutative operator by counting operands per block, and label the
+      loop-entry φ by nesting depth.
+    - → `paper/main.tex`, related work: the one-line attribution is
+      replaced by what the paper does and how ours differs (two programs,
+      a bijection, proofs). `docs/related-work.md` row rewritten; it had
+      said "almost linear time", which is the bound of Reif and Lewis
+      that they compare against, not theirs.
+    - `refs.bib`: moved out of "not read". Four remain there. → #73.
