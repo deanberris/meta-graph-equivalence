@@ -5,7 +5,8 @@
 
 ```sh
 make              # main.pdf (pdflatex, bibtex)
-make arxiv.tar.gz # the source bundle arXiv takes: main.tex and main.bbl
+make arxiv.tar.gz # the source bundle arXiv takes: main.tex and main.bbl;
+                  # checks that it builds alone and lists the open notes
 make clean
 ```
 
@@ -34,6 +35,14 @@ is not kept in the repository.
 - Entries in `refs.bib` are grouped by how well they were checked.
 
 Open items before submission: #73.
+
+## arXiv
+
+`make arxiv.tar.gz` makes the upload, and `arxiv-metadata.md` has the
+text for arXiv's form (title, authors, plain-text abstract, suggested
+categories and licence). When the abstract in `main.tex` changes, change
+it there too. An author submits it; the bundle is ready only when the
+target reports no open notes.
 
 ## Releases
 
