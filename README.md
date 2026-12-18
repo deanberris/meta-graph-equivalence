@@ -7,6 +7,7 @@ the latest. The paper describes the release `paper-v0.3`.
 
 | Release | Archive |
 | --- | --- |
+| `paper-v0.3` | [10.5281/zenodo.25367610](https://doi.org/10.5281/zenodo.25367610) |
 | `paper-v0.2` | [10.5281/zenodo.25366723](https://doi.org/10.5281/zenodo.25366723) |
 | `paper-v0.1` | [10.5281/zenodo.25362982](https://doi.org/10.5281/zenodo.25362982) |
 
