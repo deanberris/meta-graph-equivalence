@@ -990,6 +990,7 @@ instruction graphs each make the bijection of Theorem~\ref{thm:iso} free.
 \subsection{Value numbering}
 
 \begin{definition}[Extensional]
+\label{def:ext}
 A labelled digraph $G$ is \emph{extensional} when bisimilar nodes are
 equal: $a \bis a'$ in $G$ under its labels implies $a = a'$. In compiler
 terms, common subexpression elimination or global value numbering
@@ -1984,9 +1985,20 @@ observation is developed coalgebraically
 inequivalence~\cite{wissmann2021}. Our first-mismatch report gives a
 place, not a distinguishing formula, and is weaker.
 
-\paragraph{Compilers.} Value numbering as a partition of a value graph is
-due to Alpern, Wegman and Zadeck~\cite{alpern1988}, and congruence closure
-for common subexpressions to Downey, Sethi and Tarjan~\cite{downey1980}.
+\paragraph{Compilers.} Alpern, Wegman and Zadeck~\cite{alpern1988} define
+congruence on the value graph of one program in static single assignment
+form, which may be cyclic: two nodes are congruent if they have the same
+label and their corresponding operands are congruent, taken as the maximal
+fixed point. This is bisimilarity of a port graph with itself
+(Definition~\ref{def:ports}), and they compute it by the partition
+refinement of Hopcroft in $O(E \log E)$. They also treat a commutative
+operator, by splitting on how many operands fall in a block, and they give
+the node that merges values at a loop entry a different label at each
+nesting depth. We compare two programs instead of one, ask for a bijection
+and not only a partition, and prove both; a graph in which
+their congruence is equality is extensional in the sense of
+Definition~\ref{def:ext}, read with ordered operands. Congruence closure for common subexpressions is due to Downey,
+Sethi and Tarjan~\cite{downey1980}.
 Tristan, Govereau and Morrisett~\cite{tristan2011} validate LLVM
 optimisations by building one hash-consed value graph for both functions
 and normalising it; equivalence up to sharing on acyclic graphs is their
