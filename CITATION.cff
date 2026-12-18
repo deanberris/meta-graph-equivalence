@@ -11,5 +11,5 @@ authors:
     affiliation: d-Matrix
 license: Apache-2.0
 repository-code: "https://github.com/deanberris/meta-graph-equivalence"
-version: paper-v0.1
-doi: 10.5281/zenodo.25362982
+version: paper-v0.2
+doi: 10.5281/zenodo.25362981
