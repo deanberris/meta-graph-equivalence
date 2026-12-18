@@ -32,6 +32,10 @@ is not kept in the repository.
   agreed to it.
 - Red notes in the PDF are open items. `\draftfalse` in `main.tex` hides
   them.
+- **Date.** In draft the date line reads "draft of (today); not yet
+  submitted". With `\draftfalse` it is the day of the build, so the paper
+  carries the date it is published out of draft. Once published, write
+  that date out in `\date` in place of `\today`, so later builds keep it.
 - Entries in `refs.bib` are grouped by how well they were checked.
 
 Open items before submission: #73.

@@ -77,7 +77,10 @@
   d-Matrix\\
   \texttt{sagark@d-matrix.ai}
 }
-\date{\todo{draft of \today; not yet submitted}}
+% In draft the date line says so. Out of draft (\draftfalse) it is the day
+% of the build, which is the day of publication; replace \today by that
+% date in words once published, so that later builds keep it.
+\date{\ifdraft\textcolor{red}{draft of \today; not yet submitted}\else\today\fi}
 
 \begin{document}
 \maketitle

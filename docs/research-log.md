@@ -710,3 +710,9 @@ and files it produced.
       abstract and README); 96 layers of 64 heads 0.43, 0.49 s; validity
       kernel 39, 26 ms. Counts and outcomes are unchanged.
     - Timings in `docs/` are left as the record of the earlier runs.
+
+55. **The date is the day the paper is published out of draft.**
+    (2026-12-18)
+    - → `paper/main.tex`: the date line is the draft notice while
+      `\drafttrue`, and the day of the build with `\draftfalse`.
+      `paper/README.md` says to fix the date in words once published.
