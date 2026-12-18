@@ -832,3 +832,10 @@ and files it produced.
       names and can only be edited by the owner on Zenodo.
     - Merging this is the release: `.github/workflows/paper.yml` creates
       `paper-v0.3` on the merge commit, for the first time. → #73.
+65. **Checked the first release made by the workflow.**
+    - GitHub: `paper-v0.3` was published by the workflow on `20e6628`,
+      the merge commit of #93, with `meta-graph-paper-v0.3.pdf` attached.
+    - Zenodo archived it: DOI 10.5281/zenodo.25367610, version
+      `paper-v0.3`, Apache-2.0, the first author as its only creator.
+      So a release made by the workflow is archived like one made by
+      hand. → `README.md` lists the DOI. → #73.
