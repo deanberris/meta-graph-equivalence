@@ -1,6 +1,7 @@
 # Paper
 
-`main.tex` is a draft of the paper for arXiv and for journal submission;
+`main.tex` is the paper, for arXiv and for journal submission. It went
+out of draft on 2026-12-18, with the release `paper-v0.3`;
 `refs.bib` is its bibliography.
 
 ```sh
@@ -32,12 +33,16 @@ is not kept in the repository.
   Heidarpour (d-Matrix) for reviews of the draft, added at the owner's
   request on 2026-12-18. Nobody else is named, as an author or in the
   acknowledgements, until they have agreed to it.
-- Red notes in the PDF are open items. `\draftfalse` in `main.tex` hides
-  them.
-- **Date.** In draft the date line reads "draft of (today); not yet
-  submitted". With `\draftfalse` it is the day of the build, so the paper
-  carries the date it is published out of draft. Once published, write
-  that date out in `\date` in place of `\today`, so later builds keep it.
+- `\drafttrue` in `main.tex` shows open `\todo` notes in red and makes
+  the date line read "draft of (today); not yet submitted". The paper is
+  out of draft (`\draftfalse`).
+- **Date.** 18 December 2026, the day the paper went out of draft at the
+  owner's direction, written out in `\date` so later builds keep it.
+  Change it when a revised version is published.
+- **Archive.** The Zenodo archive is of the repository, and its creator
+  is the first author alone (`.zenodo.json`, and the `authors` of
+  `CITATION.cff`), as the owner directed on 2026-12-18. The paper's two
+  authors are in `preferred-citation` of `CITATION.cff`.
 - **AI assistance.** The acknowledgements state it, with the wording the
   owner confirmed on 2026-12-18, and name the harness and the models, as
   recorded in the `Co-Authored-By` trailers of the commits.

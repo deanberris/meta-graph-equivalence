@@ -3,7 +3,7 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25362981.svg)](https://doi.org/10.5281/zenodo.25362981)
 
 Every release is archived on Zenodo, and the DOI in the badge resolves to
-the latest. The paper describes the release `paper-v0.2`.
+the latest. The paper describes the release `paper-v0.3`.
 
 | Release | Archive |
 | --- | --- |
@@ -108,7 +108,7 @@ classical and not claimed as new; see `docs/contribution.md` and
 | `docs/cost-comparison.md` | meta-graph vs partition refinement (bisimulation) and association graph (isomorphism) |
 | `docs/recursive-meta-graphs.md` | recursing up (pairs of pairs) vs down (block hierarchies) for bisimulation inside arbitrary `E` |
 | `docs/iso-in-p.md` | which isomorphism classes this approach puts in P, and the Cai–Fürer–Immerman barrier |
-| `paper/` | a LaTeX draft of the paper, self-contained: statements in ordinary notation with proof sketches and the Lean name of each (`make` in `paper/` builds the PDF); open items in #73 |
+| `paper/` | the paper in LaTeX, self-contained: statements in ordinary notation with proof sketches and the Lean name of each (`make` in `paper/` builds the PDF); open items in #73 |
 | `docs/oracle-cost.md` | what a class oracle with checked witnesses would cost on a meta-graph of hyperedges (reasoned and cited, nothing proved; #76) |
 | `docs/contribution.md` | **what is new here and what is not**, against the literature: machine-checked completeness theorems for colour refinement (including tree isomorphism), the local assembly principle, verified kernels |
 

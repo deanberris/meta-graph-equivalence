@@ -23,9 +23,9 @@
 \usepackage[colorlinks=true,allcolors=blue!50!black]{hyperref}
 
 % --- Draft notes -----------------------------------------------------------
-% Set \draftfalse to hide every \todo in the PDF.
+% \drafttrue shows every \todo in the PDF, in red; \draftfalse hides them.
 \newif\ifdraft
-\drafttrue
+\draftfalse
 \newcommand{\todo}[1]{\ifdraft\textcolor{red}{[#1]}\fi}
 
 \emergencystretch=3em
@@ -77,10 +77,9 @@
   d-Matrix\\
   \texttt{sagark@d-matrix.ai}
 }
-% In draft the date line says so. Out of draft (\draftfalse) it is the day
-% of the build, which is the day of publication; replace \today by that
-% date in words once published, so that later builds keep it.
-\date{\ifdraft\textcolor{red}{draft of \today; not yet submitted}\else\today\fi}
+% The paper went out of draft on this date. In draft (\drafttrue) the date
+% line says so instead.
+\date{\ifdraft\textcolor{red}{draft of \today; not yet submitted}\else 18 December 2026\fi}
 
 \begin{document}
 \maketitle
@@ -2083,8 +2082,8 @@ ones, where the price of the bijection is one traversal.
 \paragraph{Artifact.} The Lean development (40 files, about 8{,}400
 lines), the Pia kernels, the Python drivers and the measurements are at
 \url{https://github.com/deanberris/meta-graph-equivalence} under the
-Apache-2.0 licence. The version this draft describes is
-the release tagged \texttt{paper-v0.2}. Every release is archived on
+Apache-2.0 licence. The version this paper describes is
+the release tagged \texttt{paper-v0.3}. Every release is archived on
 Zenodo, and the DOI
 \href{https://doi.org/10.5281/zenodo.25362981}{\nolinkurl{10.5281/zenodo.25362981}}
 resolves to the latest. A continuous

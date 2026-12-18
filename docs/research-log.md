@@ -818,3 +818,17 @@ and files it produced.
       nothing.
     - Not yet observed: a release made this way being archived by
       Zenodo. The first bump will show it. → #73.
+64. **The paper goes out of draft as `paper-v0.3`; the archive's creator
+    is the first author alone.**
+    - `paper/main.tex`: `\draftfalse`; the date is written out, 18
+      December 2026; the artifact paragraph names `paper-v0.3` and says
+      "this paper" where it said "this draft". 29 pages, no warnings, no
+      open notes.
+    - The owner corrected an assumption of entry 51: Sagar Kulkarni is
+      an author of the paper, not a creator of the archive. →
+      `.zenodo.json` and the `authors` of `CITATION.cff` name the first
+      author only; `preferred-citation` carries the paper's two authors.
+      The archives of `paper-v0.1` and `paper-v0.2` were made with both
+      names and can only be edited by the owner on Zenodo.
+    - Merging this is the release: `.github/workflows/paper.yml` creates
+      `paper-v0.3` on the merge commit, for the first time. → #73.

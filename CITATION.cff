@@ -6,10 +6,20 @@ authors:
   - family-names: Berris
     given-names: Dean Michael
     affiliation: d-Matrix
-  - family-names: Kulkarni
-    given-names: Sagar
-    affiliation: d-Matrix
 license: Apache-2.0
 repository-code: "https://github.com/deanberris/meta-graph-equivalence"
-version: paper-v0.2
+version: paper-v0.3
 doi: 10.5281/zenodo.25362981
+preferred-citation:
+  type: unpublished
+  title: "Graph Isomorphism as Bisimulation with a Bijection: A Machine-Checked Meta-Graph Approach to the Equivalence of Compiler Instruction Graphs"
+  authors:
+    - family-names: Berris
+      given-names: Dean Michael
+      affiliation: d-Matrix
+    - family-names: Kulkarni
+      given-names: Sagar
+      affiliation: d-Matrix
+  year: 2026
+  month: 12
+  doi: 10.5281/zenodo.25362981
