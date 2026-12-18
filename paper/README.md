@@ -42,9 +42,10 @@ is not kept in the repository.
   owner confirmed on 2026-12-18, and name the harness and the models, as
   recorded in the `Co-Authored-By` trailers of the commits.
 - Entries in `refs.bib` are grouped by how they were checked; the header
-  of the file defines the groups. Every entry's record is checked. Five
+  of the file defines the groups. Every entry's record is checked. Three
   are marked "not read": the record is checked but the text was not
   read, and each is cited only for the attribution later papers give it.
+  The first author accepted those three as cited on 2026-12-18.
 
 Open items before submission: #73.
 
@@ -61,3 +62,5 @@ target reports no open notes.
 The paper names the release it describes (`paper-v0.N`). When the paper
 or the artifact it describes changes materially, bump the name in the
 artifact paragraph of `main.tex`, merge, and tag the merge commit.
+The paper cites the DOI that resolves to the latest archive, since the
+DOI of a release exists only after the release is published.

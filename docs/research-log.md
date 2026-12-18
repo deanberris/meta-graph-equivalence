@@ -780,3 +780,18 @@ and files it produced.
       operands, proofs). `docs/related-work.md` row rewritten.
     - `refs.bib`: moved out of "not read". Three remain there (Stepp,
       Tate and Lerner; Blom and Orzan; Zemlyachenko et al.). → #73.
+61. **The owner has no access to the remaining three references and
+    accepts them as cited; the reference checks are complete, so the
+    paper is versioned as `paper-v0.2`.**
+    - Stepp, Tate and Lerner (CAV 2011), Blom and Orzan (STTT 2005) and
+      Zemlyachenko, Korneenko and Tyshkevich (1985) stay in the "not
+      read" group of `paper/refs.bib`: records checked, text not read,
+      cited only for the attribution later papers give them. The header
+      of `refs.bib` and `paper/README.md` record the acceptance.
+    - The artifact paragraph of `paper/main.tex` now names the release
+      `paper-v0.2` and cites the DOI that resolves to the latest archive
+      (10.5281/zenodo.25362981), because the DOI of the new version
+      exists only after the release is published. `CITATION.cff`,
+      `README.md` and `paper/arxiv-metadata.md` follow.
+    - Next: the owner publishes the release `paper-v0.2` on the merge
+      commit; Zenodo then mints its DOI. → #73.
