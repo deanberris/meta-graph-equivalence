@@ -41,7 +41,10 @@ is not kept in the repository.
 - **AI assistance.** The acknowledgements state it, with the wording the
   owner confirmed on 2026-12-18, and name the harness and the models, as
   recorded in the `Co-Authored-By` trailers of the commits.
-- Entries in `refs.bib` are grouped by how well they were checked.
+- Entries in `refs.bib` are grouped by how they were checked; the header
+  of the file defines the groups. Every entry's record is checked. Five
+  are marked "not read": the record is checked but the text was not
+  read, and each is cited only for the attribution later papers give it.
 
 Open items before submission: #73.
 
