@@ -38,6 +38,9 @@ is not kept in the repository.
   submitted". With `\draftfalse` it is the day of the build, so the paper
   carries the date it is published out of draft. Once published, write
   that date out in `\date` in place of `\today`, so later builds keep it.
+- **AI assistance.** The acknowledgements state it, with the wording the
+  owner confirmed on 2026-12-18, and name the harness and the models, as
+  recorded in the `Co-Authored-By` trailers of the commits.
 - Entries in `refs.bib` are grouped by how well they were checked.
 
 Open items before submission: #73.
