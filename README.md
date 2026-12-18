@@ -44,8 +44,8 @@ files `KernelSpec`, `PortSpec` and `RoundSpec` connect to the theorems.
 **Measured** (`docs/region-ir.md`, `docs/benchmark.md`): on a generic region
 IR, BERT-base (1,773 instructions) and BERT-large (4,497) emitted by two
 compilers with different register allocation, spelling and group order
-match as isomorphic in one key pass, in 12 ms and 28 ms; a
-64,041-instruction scale-up takes 0.43 s. The decision procedures agree
+match as isomorphic in one key pass, in 16 ms and 32 ms; a
+64,041-instruction scale-up takes 0.49 s. The decision procedures agree
 with brute force and with VF2++ (1,230 pairs, n ≤ 1600, no disagreements).
 
 **Not proved**: the program-to-graph translation in `bench/regions.py` is

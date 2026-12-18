@@ -69,6 +69,16 @@ def main():
     assert ir.certified(g, lab, blk)
     t2 = time.perf_counter()
     print(f"3-regular n={n}: refine {t1 - t0:.3f}s, certificate + check {t2 - t1:.3f}s")
+    # The kernel check alone, without building the certificate in numpy.
+    csr, src, rep, pi, back = ir.certificate(g, blk)
+    init = np.ascontiguousarray(lab, dtype=np.uint64)
+    sl = ir.sl
+    t3 = time.perf_counter()
+    ok = ir.lib().check_equitable(*sl(csr.off), *sl(csr.adj), *sl(src), *sl(rep),
+                                  *sl(init), *sl(pi), *sl(back))
+    t4 = time.perf_counter()
+    assert ok
+    print(f"check_equitable alone, {len(csr.adj)} edge slots: {(t4 - t3) * 1e3:.1f} ms")
     print("OK")
 
 
