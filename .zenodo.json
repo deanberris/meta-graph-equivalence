@@ -4,8 +4,7 @@
   "upload_type": "software",
   "license": "Apache-2.0",
   "creators": [
-    { "name": "Berris, Dean Michael", "affiliation": "d-Matrix" },
-    { "name": "Kulkarni, Sagar", "affiliation": "d-Matrix" }
+    { "name": "Berris, Dean Michael", "affiliation": "d-Matrix" }
   ],
   "keywords": ["graph isomorphism", "bisimulation", "colour refinement", "Lean 4", "Mathlib", "compilers", "formal verification"]
 }
