@@ -3,9 +3,12 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25362981.svg)](https://doi.org/10.5281/zenodo.25362981)
 
 Every release is archived on Zenodo, and the DOI in the badge resolves to
-the latest. The paper describes the release `paper-v0.2`. The archive of
-`paper-v0.1` is
-[10.5281/zenodo.25362982](https://doi.org/10.5281/zenodo.25362982).
+the latest. The paper describes the release `paper-v0.2`.
+
+| Release | Archive |
+| --- | --- |
+| `paper-v0.2` | [10.5281/zenodo.25366723](https://doi.org/10.5281/zenodo.25366723) |
+| `paper-v0.1` | [10.5281/zenodo.25362982](https://doi.org/10.5281/zenodo.25362982) |
 
 Repo for exploration of the relation between bisimulation and isomorphism
 equivalence using a meta-graph, formalised in Lean 4 with Mathlib.
