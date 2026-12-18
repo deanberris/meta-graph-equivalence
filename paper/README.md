@@ -59,8 +59,18 @@ target reports no open notes.
 
 ## Releases
 
-The paper names the release it describes (`paper-v0.N`). When the paper
-or the artifact it describes changes materially, bump the name in the
-artifact paragraph of `main.tex`, merge, and tag the merge commit.
+The paper names the release it describes (`paper-v0.N`), and the
+`version:` field of `CITATION.cff` names the same one. When the paper or
+the artifact it describes changes materially, bump both in one pull
+request and merge it. The workflow `.github/workflows/paper.yml` then
+builds the PDF, creates the tag and the release on the merge commit, and
+attaches the PDF. It does nothing when the tag already exists, and it
+fails a pull request in which the two names differ or the paper does not
+build.
+
+Zenodo archives every published release and mints a DOI for it, which
+cannot be undone, so the bump is the decision to release. Afterwards add
+the new DOI to the table in the top-level `README.md`.
+
 The paper cites the DOI that resolves to the latest archive, since the
 DOI of a release exists only after the release is published.

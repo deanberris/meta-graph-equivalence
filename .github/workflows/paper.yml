@@ -1,0 +1,114 @@
+name: Paper
+
+# Builds the paper, and publishes a release when the paper names one that
+# does not exist yet.
+#
+# The release name is the `version:` field of CITATION.cff, which must
+# match the release named in the artifact paragraph of paper/main.tex.
+# To release: bump both in a pull request and merge it. The push to main
+# then creates the tag and the release on the merge commit and attaches
+# the PDF. Zenodo archives every published release and mints a DOI for
+# it, which cannot be undone, so the bump is the decision to release.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - CITATION.cff
+      - paper/**
+      - .github/workflows/paper.yml
+  pull_request:
+    paths:
+      - CITATION.cff
+      - paper/**
+      - .github/workflows/paper.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paper-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Release name in CITATION.cff and in the paper agree
+        id: version
+        run: |
+          v=$(sed -n 's/^version: *//p' CITATION.cff)
+          if ! printf '%s\n' "$v" | grep -Eqx 'paper-v[0-9]+\.[0-9]+'; then
+            echo "::error file=CITATION.cff::version '$v' is not of the form paper-vN.M"
+            exit 1
+          fi
+          if ! grep -qF "\\texttt{$v}" paper/main.tex; then
+            echo "::error file=paper/main.tex::the paper does not name the release $v"
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Install TeX Live
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base texlive-latex-recommended texlive-latex-extra \
+            texlive-fonts-recommended texlive-bibtex-extra lmodern
+
+      # Builds main.pdf, then the arXiv bundle, which is compiled on its
+      # own and fails on an undefined reference or an overfull box.
+      - name: Build the PDF and the arXiv bundle
+        run: make -C paper arxiv.tar.gz
+
+      - name: Name the PDF after the release
+        run: cp paper/main.pdf "meta-graph-${{ steps.version.outputs.version }}.pdf"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paper
+          path: |
+            meta-graph-${{ steps.version.outputs.version }}.pdf
+            paper/arxiv.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: pdf
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.pdf.outputs.version }}
+    steps:
+      - name: Is the release already there?
+        id: exists
+        run: |
+          if gh api "repos/$GH_REPO/git/ref/tags/$VERSION" >/dev/null 2>&1; then
+            echo "The tag $VERSION exists; nothing to release."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/download-artifact@v4
+        if: steps.exists.outputs.exists == 'false'
+        with:
+          name: paper
+
+      - name: Publish the release
+        if: steps.exists.outputs.exists == 'false'
+        run: |
+          gh release create "$VERSION" \
+            --target "$GITHUB_SHA" \
+            --title "Paper ${VERSION#paper-}" \
+            --generate-notes \
+            "meta-graph-$VERSION.pdf"

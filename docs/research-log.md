@@ -804,3 +804,17 @@ and files it produced.
       authors, Apache-2.0, linked to the tag. → `README.md` lists the
       DOI of each release. The paper keeps citing the DOI that resolves
       to the latest archive. → #73.
+63. **A workflow that builds the paper and publishes its releases.**
+    - This session cannot push tags or create releases, so the owner
+      published `paper-v0.1` and `paper-v0.2` by hand. →
+      `.github/workflows/paper.yml`.
+    - On a pull request that touches the paper: checks that the release
+      named in `CITATION.cff` is the one named in `paper/main.tex`,
+      builds the PDF and the arXiv bundle, and keeps both as a build
+      artifact. This is the PDF job that #73 listed as optional.
+    - On a push to main: the same, then, if no tag of that name exists,
+      creates the release on the pushed commit with the PDF attached.
+      The current name, `paper-v0.2`, exists, so merging this changes
+      nothing.
+    - Not yet observed: a release made this way being archived by
+      Zenodo. The first bump will show it. → #73.
