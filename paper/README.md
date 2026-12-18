@@ -27,9 +27,11 @@ is not kept in the repository.
   statement in the paper with it: the transcription is by hand and no
   tool checks it.
 - **Authors.** Dean Michael Berris (first author) and Sagar Kulkarni,
-  both at d-Matrix, added at the owner's request on 2026-12-17. Nobody
-  else is named, as an author or in the acknowledgements, until they have
-  agreed to it.
+  both at d-Matrix, added at the owner's request on 2026-12-17. The
+  acknowledgements thank Sree Ganesan, Jeremy Roberson and Mehrnoosh
+  Heidarpour (d-Matrix) for reviews of the draft, added at the owner's
+  request on 2026-12-18. Nobody else is named, as an author or in the
+  acknowledgements, until they have agreed to it.
 - Red notes in the PDF are open items. `\draftfalse` in `main.tex` hides
   them.
 - **Date.** In draft the date line reads "draft of (today); not yet

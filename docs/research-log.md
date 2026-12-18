@@ -716,3 +716,10 @@ and files it produced.
     - → `paper/main.tex`: the date line is the draft notice while
       `\drafttrue`, and the day of the build with `\draftfalse`.
       `paper/README.md` says to fix the date in words once published.
+
+56. **Acknowledge the reviewers of the draft.** (2026-12-18)
+    - → `paper/main.tex`: the acknowledgements thank Sree Ganesan, Jeremy
+      Roberson and Mehrnoosh Heidarpour, all at d-Matrix, for their
+      reviews of the draft, as the owner asked. `paper/README.md`.
+    - One note is left open in the paper: the wording of the statement
+      on AI assistance. → #73.
