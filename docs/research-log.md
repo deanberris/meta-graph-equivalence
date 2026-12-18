@@ -691,3 +691,22 @@ and files it produced.
       machine and runs behind the timings, further acknowledgements,
       wording of the statement on AI assistance), and 17 references are
       unchecked. → #73.
+
+54. **State the machine behind the timings.** (2026-12-18)
+    - The machine of the earlier runs was never recorded and cannot be
+      recovered, so every timing in the paper was measured again on one
+      machine and the paper states it: a KVM virtual machine, 4 virtual
+      cores of an Intel Xeon at 2.10 GHz (model not exposed), 15 GiB,
+      Ubuntu 24.04, Linux 6.18; `piac` 0.1.0+1306, Python 3.13.18,
+      NumPy 2.5.3; `libbisim.so` rebuilt with that `piac` first.
+    - Each number is the median of five runs of `bench/test_rank.py`,
+      `test_ports.py`, `test_certify.py`, `bert_regions.py` and
+      `test_alloc_loops.py`; the slowest run was at most 1.5 times the
+      fastest. `test_certify.py` now prints the kernel check alone.
+    - Changed in the paper (old, new): sinks-first order and one pass
+      about 70 ms each, 108 and 125 ms; fixpoint about 200, 277 ms;
+      port traversal 173 and 252, 112 and 170 ms; certificate check 3.5,
+      5.6 ms; BERT-base 12, 16 ms; BERT-large 28, 32 ms (also in the
+      abstract and README); 96 layers of 64 heads 0.43, 0.49 s; validity
+      kernel 39, 26 ms. Counts and outcomes are unchanged.
+    - Timings in `docs/` are left as the record of the earlier runs.
