@@ -839,3 +839,13 @@ and files it produced.
       `paper-v0.3`, Apache-2.0, the first author as its only creator.
       So a release made by the workflow is archived like one made by
       hand. → `README.md` lists the DOI. → #73.
+66. **Venue choices from the owner, recorded.**
+    - arXiv first, with cs.LO primary and cross-lists to cs.DM and
+      cs.DS; cs.PL optional. → `paper/arxiv-metadata.md` (it suggested
+      cs.LO with cs.PL only).
+    - Journal of first choice: Logical Methods in Computer Science;
+      fallback: Annals of Formalized Mathematics. What each requires is
+      in the venue item of #73. The requirements are as relayed from the
+      owner's venue notes; they were not checked against the journals'
+      pages in this session.
+    - Nothing has been submitted or posted. → #73.

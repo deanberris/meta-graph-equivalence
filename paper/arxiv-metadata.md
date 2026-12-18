@@ -22,7 +22,11 @@ We study when two directed graphs are isomorphic up to a node compatibility rela
 
 **Categories** (*suggested*)
 
-Primary cs.LO (Logic in Computer Science); cross-list cs.PL (Programming Languages).
+Primary cs.LO (Logic in Computer Science); cross-list cs.DM (Discrete
+Mathematics) and cs.DS (Data Structures and Algorithms). cs.PL
+(Programming Languages) is an optional further cross-list, for the
+compiler case. The journal of first choice (see #73) requires cs.LO
+among the categories.
 
 **Licence** (*suggested*)
 
